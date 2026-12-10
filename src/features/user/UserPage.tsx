@@ -41,14 +41,18 @@ export function UserPage({
     USER_NAV_ITEMS.find((item) => item.id === activeSection) ?? USER_NAV_ITEMS[0];
 
   return (
-    <section className="nx-panel-in relative z-10 flex h-full w-full gap-4 pt-[96px] pr-5 pb-5 pl-[100px]">
-      {/* Container sidebar kiri — sama persis dengan History (Chat) & Settings */}
+    <section className="relative z-10 flex h-full w-full pt-[96px] pr-5 pb-5 pl-[100px]">
+      {/* Container sidebar kiri — smooth folding-door collapse & expand */}
       <div
-        className={`hidden h-full shrink-0 overflow-hidden transition-all duration-300 ease-out md:block ${
-          sidebarOpen ? "w-[250px] xl:w-[285px] opacity-100" : "w-0 opacity-0"
+        className={`nx-sidebar-in hidden h-full shrink-0 overflow-hidden transition-[width,margin,opacity] duration-[460ms] ease-[cubic-bezier(0.16,1,0.3,1)] md:block ${
+          sidebarOpen ? "mr-4 w-[250px] xl:w-[285px] opacity-100" : "mr-0 w-0 opacity-0"
         }`}
       >
-        <div className="h-full w-[250px] xl:w-[285px]">
+        <div
+          className={`h-full w-[250px] xl:w-[285px] transition-transform duration-[460ms] ease-[cubic-bezier(0.16,1,0.3,1)] ${
+            sidebarOpen ? "translate-x-0 scale-100" : "-translate-x-6 scale-[0.96]"
+          }`}
+        >
           <UserSidebar
             activeSection={activeSection}
             displayName={profile.displayName}
@@ -60,7 +64,7 @@ export function UserPage({
       </div>
 
       {/* Panel konten User utama */}
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-[24px] border border-violet-200/[0.09] bg-[#100d1a]/88 backdrop-blur-2xl shadow-[0_18px_50px_-14px_rgba(0,0,0,0.85)]">
+      <div className="nx-main-in flex min-w-0 flex-1 flex-col overflow-hidden rounded-[24px] border border-violet-200/[0.09] bg-[#100d1a]/88 backdrop-blur-2xl shadow-[0_18px_50px_-14px_rgba(0,0,0,0.85)]">
         {/* Header dalam panel */}
         <div className="flex items-center justify-between border-b border-white/[0.07] px-6 py-4">
           <div className="flex min-w-0 items-center gap-3">
@@ -137,35 +141,37 @@ export function UserPage({
           ))}
         </div>
 
-        {/* Isi section aktif */}
+        {/* Isi section aktif — smooth micro-glide saat pindah kategori */}
         <div className="nx-scroll flex-1 overflow-y-auto px-6 py-6 sm:px-8">
-          {activeSection === "profile" && (
-            <ProfileOverviewSection
-              profile={profile}
-              onUpdateProfile={onUpdateProfile}
-            />
-          )}
+          <div key={activeSection} className="nx-section-in">
+            {activeSection === "profile" && (
+              <ProfileOverviewSection
+                profile={profile}
+                onUpdateProfile={onUpdateProfile}
+              />
+            )}
 
-          {activeSection === "usage" && (
-            <UsageStatsSection threads={threads} settings={settings} />
-          )}
+            {activeSection === "usage" && (
+              <UsageStatsSection threads={threads} settings={settings} />
+            )}
 
-          {activeSection === "preferences" && (
-            <PreferencesSection
-              profile={profile}
-              onUpdateProfile={onUpdateProfile}
-              onAddFact={onAddFact}
-              onRemoveFact={onRemoveFact}
-            />
-          )}
+            {activeSection === "preferences" && (
+              <PreferencesSection
+                profile={profile}
+                onUpdateProfile={onUpdateProfile}
+                onAddFact={onAddFact}
+                onRemoveFact={onRemoveFact}
+              />
+            )}
 
-          {activeSection === "security" && (
-            <AccountSecuritySection
-              profile={profile}
-              onUpdateProfile={onUpdateProfile}
-              onResetProfile={onResetProfile}
-            />
-          )}
+            {activeSection === "security" && (
+              <AccountSecuritySection
+                profile={profile}
+                onUpdateProfile={onUpdateProfile}
+                onResetProfile={onResetProfile}
+              />
+            )}
+          </div>
         </div>
       </div>
     </section>

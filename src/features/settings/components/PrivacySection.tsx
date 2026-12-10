@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState, type ChangeEvent } from "react";
 import type { ChatThread } from "@/types/chat";
 import type { AssistantSettings } from "@/types/settings";
 
@@ -6,6 +6,7 @@ interface PrivacySectionProps {
   settings: AssistantSettings;
   threads: ChatThread[];
   onUpdateSettings: (patch: Partial<AssistantSettings>) => void;
+  onImportHistory: (threads: ChatThread[]) => number;
   onClearHistory: () => void;
   onResetSettings: () => void;
 }
@@ -14,11 +15,14 @@ export function PrivacySection({
   settings,
   threads,
   onUpdateSettings,
+  onImportHistory,
   onClearHistory,
   onResetSettings,
 }: PrivacySectionProps) {
   const [confirmClear, setConfirmClear] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [importStatus, setImportStatus] = useState<string | null>(null);
+  const importInputRef = useRef<HTMLInputElement>(null);
 
   const totalMessages = threads.reduce((acc, t) => acc + t.messages.length, 0);
 
@@ -37,6 +41,25 @@ export function PrivacySection({
     URL.revokeObjectURL(url);
   };
 
+  const handleImport = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      const raw = await file.text();
+      const parsed = JSON.parse(raw) as { threads?: ChatThread[] } | ChatThread[];
+      const list = Array.isArray(parsed) ? parsed : (parsed.threads ?? []);
+      const count = onImportHistory(list);
+      setImportStatus(
+        count > 0
+          ? `Berhasil mengimpor ${count} percakapan ke IndexedDB.`
+          : "File JSON tidak berisi percakapan valid."
+      );
+    } catch {
+      setImportStatus("Gagal membaca file backup JSON.");
+    }
+  };
+
   return (
     <div className="max-w-3xl space-y-6">
       {/* Preferensi Privasi */}
@@ -45,7 +68,7 @@ export function PrivacySection({
           <div>
             <p className="text-xs font-medium text-white">Simpan Riwayat Chat Lokal</p>
             <p className="mt-0.5 text-[11px] text-white/45">
-              Menyimpan seluruh percakapan di localStorage browser perangkat ini.
+              Menyimpan seluruh percakapan di IndexedDB browser perangkat ini (kapasitas besar & cepat).
             </p>
           </div>
           <input
@@ -72,22 +95,43 @@ export function PrivacySection({
         </label>
       </div>
 
-      {/* Ringkasan & Export Data */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-violet-300/15 bg-[#181326]/85 p-5">
-        <div>
-          <p className="text-sm font-medium text-white">Backup Riwayat Percakapan</p>
-          <p className="mt-0.5 text-xs text-white/50">
-            Saat ini tersimpan <strong className="text-violet-200">{threads.length}</strong> thread
-            ({totalMessages} pesan) di browser ini.
-          </p>
+      {/* Ringkasan, Export & Import Data */}
+      <div className="space-y-3 rounded-2xl border border-violet-300/15 bg-[#181326]/85 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <p className="text-sm font-medium text-white">Backup & Restore Riwayat</p>
+            <p className="mt-0.5 text-xs text-white/50">
+              Saat ini tersimpan <strong className="text-violet-200">{threads.length}</strong> thread
+              ({totalMessages} pesan) di IndexedDB browser ini.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <input
+              ref={importInputRef}
+              type="file"
+              accept="application/json,.json"
+              onChange={(e) => void handleImport(e)}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={() => importInputRef.current?.click()}
+              className="rounded-full border border-white/15 bg-white/[0.04] px-4 py-2 text-xs font-medium text-white/80 transition hover:bg-white/10 hover:text-white"
+            >
+              Import JSON
+            </button>
+            <button
+              type="button"
+              onClick={handleExport}
+              className="rounded-full border border-violet-300/35 bg-violet-500/20 px-4 py-2 text-xs font-medium text-violet-100 transition hover:bg-violet-500/30"
+            >
+              Export JSON
+            </button>
+          </div>
         </div>
-        <button
-          type="button"
-          onClick={handleExport}
-          className="rounded-full border border-violet-300/35 bg-violet-500/20 px-4 py-2 text-xs font-medium text-violet-100 transition hover:bg-violet-500/30"
-        >
-          Export JSON
-        </button>
+        {importStatus && (
+          <p className="text-xs text-violet-200">{importStatus}</p>
+        )}
       </div>
 
       {/* Zona Pengelolaan Data */}

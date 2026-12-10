@@ -1,0 +1,17 @@
+{
+  "name": "Nexus AI — Personal Assistant",
+  "short_name": "Nexus AI",
+  "description": "Personal AI Assistant di web browser dengan multi-provider proxy, memori personal, dan tools.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#08070d",
+  "theme_color": "#7c3aed",
+  "icons": [
+    {
+      "src": "/nexus-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

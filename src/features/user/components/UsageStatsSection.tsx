@@ -26,10 +26,11 @@ export function UsageStatsSection({ threads, settings }: UsageStatsSectionProps)
   const aiMessages = allMessages.filter((m) => m.role === "assistant").length;
   const bookmarkedCount = allMessages.filter((m) => m.bookmarked).length;
 
-  const estimatedTokens = allMessages.reduce(
-    (sum, m) => sum + Math.max(1, Math.ceil(m.content.length / 4)),
-    0
-  );
+  const hasRealUsage = allMessages.some((m) => typeof m.usage?.totalTokens === "number");
+  const totalTokens = allMessages.reduce((sum, m) => {
+    if (typeof m.usage?.totalTokens === "number") return sum + m.usage.totalTokens;
+    return sum + Math.max(1, Math.ceil(m.content.length / 4));
+  }, 0);
 
   // Distribusi kategori thread
   const categoryCounts = (Object.keys(CATEGORY_LABELS) as ThreadCategory[]).map((cat) => ({
@@ -73,9 +74,9 @@ export function UsageStatsSection({ threads, settings }: UsageStatsSectionProps)
             sub: `${userMessages} kamu · ${aiMessages} Nexus`,
           },
           {
-            label: "Estimasi Token",
-            value: formatCompact(estimatedTokens),
-            sub: "Perkiraan teks lokal",
+            label: hasRealUsage ? "Total Token" : "Estimasi Token",
+            value: formatCompact(totalTokens),
+            sub: hasRealUsage ? "Data API + estimasi lokal" : "Perkiraan teks lokal",
           },
           {
             label: "Pesan Disimpan",

@@ -121,6 +121,7 @@ export const DEFAULT_SETTINGS: AssistantSettings = {
   model: "gemini-2.5-flash",
   favoriteModels: ["gemini-2.5-flash", "gpt-4o-mini"],
   customModels: [],
+  discoveredModels: {},
 
   systemPrompt: "You are Nexus, a concise and helpful personal AI assistant.",
   temperature: 0.7,
@@ -132,6 +133,7 @@ export const DEFAULT_SETTINGS: AssistantSettings = {
   fontSize: "base",
   showTimestamps: false,
   reduceMotion: false,
+  homeReduceLag: "off",
 
   saveHistoryLocally: true,
   sendContextMemory: true,
@@ -174,6 +176,10 @@ function mergeSettings(raw: Partial<AssistantSettings> | null): AssistantSetting
     customModels: Array.isArray(raw.customModels)
       ? raw.customModels
       : DEFAULT_SETTINGS.customModels,
+    discoveredModels:
+      raw.discoveredModels && typeof raw.discoveredModels === "object"
+        ? raw.discoveredModels
+        : {},
   };
 }
 
@@ -251,6 +257,20 @@ export function useSettingsStore() {
     });
   }, []);
 
+  const setDiscoveredModels = useCallback((providerId: ProviderId, models: string[]) => {
+    setSettings((prev) => {
+      const next: AssistantSettings = {
+        ...prev,
+        discoveredModels: {
+          ...prev.discoveredModels,
+          [providerId]: models,
+        },
+      };
+      saveToStorage(STORAGE_KEY, next);
+      return next;
+    });
+  }, []);
+
   const resetSettings = useCallback(() => {
     saveToStorage(STORAGE_KEY, DEFAULT_SETTINGS);
     setSettings(DEFAULT_SETTINGS);
@@ -263,6 +283,7 @@ export function useSettingsStore() {
     updateProvider,
     toggleFavoriteModel,
     addCustomModel,
+    setDiscoveredModels,
     resetSettings,
   };
 }

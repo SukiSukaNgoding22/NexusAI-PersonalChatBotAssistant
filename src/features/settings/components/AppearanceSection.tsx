@@ -1,4 +1,10 @@
-import type { AccentTheme, AssistantSettings, ChatDensity, FontSizeOption } from "@/types/settings";
+import type {
+  AccentTheme,
+  AssistantSettings,
+  ChatDensity,
+  FontSizeOption,
+  HomeLagMode,
+} from "@/types/settings";
 
 interface AppearanceSectionProps {
   settings: AssistantSettings;
@@ -123,6 +129,60 @@ export function AppearanceSection({ settings, onUpdateSettings }: AppearanceSect
               </button>
             ))}
           </div>
+        </div>
+      </div>
+
+      {/* Kurangi Lag di Halaman Home (kualitas black hole tetap 100% penuh) */}
+      <div className="space-y-3 rounded-2xl border border-violet-300/15 bg-[#181326]/85 p-5">
+        <div>
+          <p className="text-xs font-medium text-white">Kurangi Lag — Halaman Home</p>
+          <p className="mt-0.5 text-[11px] text-white/50">
+            Menjaga kualitas visual black hole tetap 100% penuh (ketajaman, jumlah partikel, & photon ring utuh) sambil memangkas beban CPU/GPU.
+          </p>
+        </div>
+
+        <div className="grid gap-2.5 sm:grid-cols-3">
+          {(
+            [
+              {
+                id: "off",
+                label: "Normal",
+                desc: "Animasi ~30fps + interaksi 3D black hole & parallax kursor.",
+              },
+              {
+                id: "balanced",
+                label: "Kurangi Lag",
+                desc: "Kualitas penuh, orbit halus ~14fps, hemat stroke & tanpa parallax.",
+              },
+              {
+                id: "ultra",
+                label: "Ultra Ringan",
+                desc: "Kualitas penuh dirender statis sekali (0% beban loop CPU/GPU).",
+              },
+            ] as { id: HomeLagMode; label: string; desc: string }[]
+          ).map((mode) => {
+            const active = settings.homeReduceLag === mode.id;
+            return (
+              <button
+                key={mode.id}
+                type="button"
+                onClick={() => onUpdateSettings({ homeReduceLag: mode.id })}
+                className={`rounded-2xl border p-3.5 text-left transition ${
+                  active
+                    ? "nx-card-active border-violet-300/50 bg-[#221936]/95"
+                    : "border-white/[0.06] bg-[#100d1a]/65 hover:border-violet-300/25"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-white">{mode.label}</span>
+                  {active && (
+                    <span className="h-2 w-2 shrink-0 rounded-full bg-violet-400 shadow-[0_0_8px_rgba(167,139,250,0.9)]" />
+                  )}
+                </div>
+                <p className="mt-1 text-[11px] leading-snug text-white/45">{mode.desc}</p>
+              </button>
+            );
+          })}
         </div>
       </div>
 

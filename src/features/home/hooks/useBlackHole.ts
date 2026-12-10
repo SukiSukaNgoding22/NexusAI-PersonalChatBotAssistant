@@ -1,12 +1,14 @@
 import { useEffect, type RefObject } from "react";
+import type { HomeLagMode } from "@/types/settings";
 
-/* ===== Black hole (Canvas 2D) =====
+/* ===== Black hole (Canvas 2D — Interaktif 3D di Mode Normal) =====
  * Satuan gambar = radius bayangan (R). Urutan layer meniru Gargantua:
  * bloom -> disk belakang -> bayangan -> photon ring -> busur lensa atas/bawah -> disk depan -> glare.
- * Disk = sheet plasma berlapis + filamen melengkung orbit Kepler + Doppler beaming (sisi kiri lebih terang).
+ * Di mode Normal (lagMode === "off"), user bisa menahan & menggeser black hole untuk memutarnya 3D
+ * (pitch elevasi dari bawah -> samping -> atas, roll tilt, dan orbit azimuth), serta klik 2x untuk reset.
  */
-const BH_K = 0.145;
-const BH_TILT = (-17 * Math.PI) / 180;
+const DEFAULT_PITCH = Math.asin(0.145);
+const DEFAULT_TILT = (-17 * Math.PI) / 180;
 const BH_IN = 1.18;
 const BH_OUT = 4.1;
 const BH_TRAIL = 0.42;
@@ -17,19 +19,31 @@ const BH_STYLES = BH_COLORS.flatMap((c) =>
 );
 const lensTop = (r: number) => 1.12 + (r - BH_IN) * 0.34;
 const lensBot = (r: number) => 1.11 + (r - BH_IN) * 0.17;
+const MAX_PITCH = (82 * Math.PI) / 180;
 
 type Particle = { r: number; a: number; w: number; h: number; b: number; c: number };
 type Paths = (Path2D | null)[];
 
-function startBlackHole(canvas: HTMLCanvasElement, anchor: HTMLElement): () => void {
+function startBlackHole(
+  canvas: HTMLCanvasElement,
+  anchor: HTMLElement,
+  lagMode: HomeLagMode,
+  onDraggingChange?: (dragging: boolean) => void
+): () => void {
   const ctx = canvas.getContext("2d");
   if (!ctx) return () => {};
 
-  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const reduce =
+    lagMode === "ultra" ||
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const balanced = lagMode === "balanced";
+  const interactive = lagMode === "off" && !reduce;
+  // ~30fps pada mode Normal agar tetap hemat GPU/RAM
+  const frameInterval = balanced ? 72 : 33;
+  const glowThreshold = balanced ? 5 : 2;
   const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-  const cosT = Math.cos(BH_TILT);
-  const sinT = Math.sin(BH_TILT);
   const TAU = Math.PI * 2;
+
   let cx = 0;
   let cy = 0;
   let R = 1;
@@ -48,6 +62,31 @@ function startBlackHole(canvas: HTMLCanvasElement, anchor: HTMLElement): () => v
   const front: Paths = back.slice();
   const top: Paths = back.slice();
   const bot: Paths = back.slice();
+
+  // State orientasi 3D kamera (target + current untuk redaman halus / inersia)
+  let targetPitch = DEFAULT_PITCH;
+  let curPitch = DEFAULT_PITCH;
+  let targetTilt = DEFAULT_TILT;
+  let curTilt = DEFAULT_TILT;
+  let targetYaw = 0;
+  let curYaw = 0;
+  let dragging = false;
+  let activePointerId: number | null = null;
+  let lastPointerX = 0;
+  let lastPointerY = 0;
+  let velPitch = 0;
+  let velYaw = 0;
+  let velTilt = 0;
+
+  const isInsideHitZone = (clientX: number, clientY: number): boolean => {
+    const rect = canvas.getBoundingClientRect();
+    const px = clientX - rect.left;
+    const py = clientY - rect.top;
+    const dx = px - cx;
+    const dy = py - cy;
+    const hitRadius = R * 3.6;
+    return dx * dx + dy * dy <= hitRadius * hitRadius;
+  };
 
   const makeGlow = (
     rad: number,
@@ -208,7 +247,7 @@ function startBlackHole(canvas: HTMLCanvasElement, anchor: HTMLElement): () => v
       const p = paths[i];
       if (!p) continue;
       ctx.strokeStyle = BH_STYLES[i];
-      if (i % BH_LEVELS >= 2) {
+      if (i % BH_LEVELS >= glowThreshold) {
         ctx.lineWidth = lw * glowScale;
         ctx.globalAlpha = 0.2;
         ctx.stroke(p);
@@ -222,13 +261,14 @@ function startBlackHole(canvas: HTMLCanvasElement, anchor: HTMLElement): () => v
     ctx.lineWidth = lw;
   };
 
-  const disk = (y: number) => {
+  const drawDiskHalf = (isBack: boolean, K: number, absK: number) => {
     if (!diskGlow) return;
+    const clipTop = K >= 0 ? isBack : !isBack;
     ctx.save();
     ctx.beginPath();
-    ctx.rect(-10, y, 20, 10);
+    ctx.rect(-10, clipTop ? -10 : 0, 20, 10);
     ctx.clip();
-    ctx.scale(1, BH_K);
+    ctx.scale(1, absK);
     ctx.drawImage(diskGlow, -BH_OUT, -BH_OUT, BH_OUT * 2, BH_OUT * 2);
     ctx.globalAlpha = 0.35;
     ctx.drawImage(diskGlow, -BH_OUT, -BH_OUT, BH_OUT * 2, BH_OUT * 2);
@@ -238,53 +278,90 @@ function startBlackHole(canvas: HTMLCanvasElement, anchor: HTMLElement): () => v
   const draw = (dt: number) => {
     if (!diskGlow || !topGlow || !botGlow || !outerGrad || !frontBloom || !flareGrad || !ringGrad) return;
 
+    // Inersia & redaman halus saat user melepas drag
+    if (!dragging && interactive) {
+      targetPitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, targetPitch + velPitch));
+      targetYaw += velYaw;
+      targetTilt += velTilt;
+      velPitch *= 0.91;
+      velYaw *= 0.92;
+      velTilt *= 0.9;
+      if (Math.abs(velPitch) < 0.0001) velPitch = 0;
+      if (Math.abs(velYaw) < 0.0001) velYaw = 0;
+      if (Math.abs(velTilt) < 0.0001) velTilt = 0;
+    }
+
+    curPitch += (targetPitch - curPitch) * 0.14;
+    curTilt += (targetTilt - curTilt) * 0.14;
+    curYaw += (targetYaw - curYaw) * 0.14;
+
+    const K = Math.sin(curPitch);
+    const absK = Math.abs(K);
+    const diskScaleY = Math.max(0.008, absK);
+    const cosPitch = Math.cos(curPitch);
+    const cosT = Math.cos(curTilt);
+    const sinT = Math.sin(curTilt);
+    // Faktor bias halus [-1..+1] saat melewati ekuator (K=0), tanpa flip/lompatan mendadak
+    const bias = Math.tanh(K * 9);
+    // Intensitas busur lensa gravitasi (halus dari 1.0 saat tampak samping -> 0 saat tampak atas/bawah)
+    const lensVis = Math.min(1, Math.pow(Math.max(0, 1 - absK * 1.06), 1.35));
+
     for (const p of parts) {
       p.a += p.w * dt;
       if (p.a < 0) p.a += TAU;
-      const a1 = p.a - p.w * BH_TRAIL;
-      const am = p.a - p.w * BH_TRAIL * 0.5;
-      const c0 = Math.cos(p.a);
-      const s0 = Math.sin(p.a);
+      const a0 = p.a + curYaw;
+      const a1 = a0 - p.w * BH_TRAIL;
+      const am = a0 - p.w * BH_TRAIL * 0.5;
+      const c0 = Math.cos(a0);
+      const s0 = Math.sin(a0);
       const cm = Math.cos(am);
       const sm = Math.sin(am);
       const c1 = Math.cos(a1);
       const s1 = Math.sin(a1);
-      const I = p.b * (1.15 - 0.48 * c0);
+      const I = p.b * (1.15 - 0.48 * c0 * cosPitch);
       const far = s0 < 0;
+      const hOff = p.h * cosPitch;
+
       addCurve(
         far ? back : front,
         p.c,
         I,
         p.r * c1,
-        p.r * s1 * BH_K - p.h,
+        p.r * s1 * K - hOff,
         p.r * cm,
-        p.r * sm * BH_K - p.h,
+        p.r * sm * K - hOff,
         p.r * c0,
-        p.r * s0 * BH_K - p.h
+        p.r * s0 * K - hOff
       );
 
-      const sg = far ? -1 : 1;
-      const m0 = Math.pow(Math.max(0, sg * s0), 0.58);
-      const mm = Math.pow(Math.max(0, sg * sm), 0.58);
-      const m1 = Math.pow(Math.max(0, sg * s1), 0.58);
-      const L = far ? lensTop(p.r) : lensBot(p.r);
-      const r0 = p.r + (L - p.r) * m0;
-      const rm = p.r + (L - p.r) * mm;
-      const r1 = p.r + (L - p.r) * m1;
-      const k0 = BH_K + (1 - BH_K) * m0;
-      const km = BH_K + (1 - BH_K) * mm;
-      const k1 = BH_K + (1 - BH_K) * m1;
-      addCurve(
-        far ? top : bot,
-        p.c,
-        I * m0 * (far ? 0.85 : 0.48),
-        r1 * c1,
-        r1 * s1 * k1,
-        rm * cm,
-        rm * sm * km,
-        r0 * c0,
-        r0 * s0 * k0
-      );
+      if (lensVis > 0.03) {
+        // Busur atas (s0 < 0) & busur bawah (s0 >= 0) menyusut/membesar mulus lewat bias tanpa flip
+        const sg = far ? -1 : 1;
+        const m0 = Math.pow(Math.max(0, sg * s0), 0.58);
+        const mm = Math.pow(Math.max(0, sg * sm), 0.58);
+        const m1 = Math.pow(Math.max(0, sg * s1), 0.58);
+        const lMid = 0.5 * (lensTop(p.r) + lensBot(p.r));
+        const lDiff = 0.5 * (lensTop(p.r) - lensBot(p.r)) * bias;
+        const L = far ? lMid + lDiff : lMid - lDiff;
+        const r0 = p.r + (L - p.r) * m0;
+        const rm = p.r + (L - p.r) * mm;
+        const r1 = p.r + (L - p.r) * m1;
+        const k0 = diskScaleY + (1 - diskScaleY) * m0;
+        const km = diskScaleY + (1 - diskScaleY) * mm;
+        const k1 = diskScaleY + (1 - diskScaleY) * m1;
+        const arcAlpha = far ? 0.67 + 0.19 * bias : 0.67 - 0.19 * bias;
+        addCurve(
+          far ? top : bot,
+          p.c,
+          I * m0 * arcAlpha * lensVis,
+          r1 * c1,
+          r1 * s1 * k1,
+          rm * cm,
+          rm * sm * km,
+          r0 * c0,
+          r0 * s0 * k0
+        );
+      }
     }
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -301,7 +378,7 @@ function startBlackHole(canvas: HTMLCanvasElement, anchor: HTMLElement): () => v
     ctx.fill();
 
     ctx.globalCompositeOperation = "lighter";
-    disk(-10);
+    drawDiskHalf(true, K, diskScaleY);
     flush(back, 2.8);
 
     ctx.globalCompositeOperation = "source-over";
@@ -322,36 +399,58 @@ function startBlackHole(canvas: HTMLCanvasElement, anchor: HTMLElement): () => v
     ctx.stroke();
     ctx.lineWidth = lw;
 
-    ctx.drawImage(topGlow, -2.15, -2.15, 4.3, 4.3);
-    ctx.globalAlpha = 0.3;
-    ctx.drawImage(topGlow, -2.15, -2.15, 4.3, 4.3);
-    ctx.globalAlpha = 1;
-    flush(top, 3.2);
+    if (lensVis > 0.03) {
+      // Radius & opacity busur atas/bawah diinterpolasi mulus via bias (simetris sempurna saat K=0)
+      const topR = 1.885 + 0.265 * bias;
+      const botR = 1.885 - 0.265 * bias;
+      const topAlpha = lensVis * (0.86 + 0.14 * bias);
+      const botAlpha = lensVis * (0.86 - 0.14 * bias);
 
-    ctx.drawImage(botGlow, -1.62, -1.62, 3.24, 3.24);
-    flush(bot, 2.6);
+      ctx.globalAlpha = topAlpha;
+      ctx.drawImage(topGlow, -topR, -topR, topR * 2, topR * 2);
+      ctx.globalAlpha = 0.3 * topAlpha;
+      ctx.drawImage(topGlow, -topR, -topR, topR * 2, topR * 2);
 
-    disk(0);
+      ctx.globalAlpha = botAlpha;
+      ctx.drawImage(botGlow, -botR, -botR, botR * 2, botR * 2);
+      ctx.globalAlpha = 0.25 * Math.max(0, -bias) * lensVis;
+      ctx.drawImage(botGlow, -botR, -botR, botR * 2, botR * 2);
+
+      ctx.globalAlpha = 1;
+      flush(top, 3.2);
+      flush(bot, 2.6);
+    } else {
+      for (let i = 0; i < top.length; i++) {
+        top[i] = null;
+        bot[i] = null;
+      }
+    }
+
+    drawDiskHalf(false, K, diskScaleY);
     ctx.save();
-    ctx.translate(-0.35, 0.24);
-    ctx.scale(2.85, 0.24);
+    ctx.translate(-0.35, 0.24 * bias);
+    ctx.scale(2.85, Math.max(0.22, diskScaleY * 0.55));
+    ctx.globalAlpha = Math.max(0.18, 1 - absK * 0.65);
     ctx.fillStyle = frontBloom;
     ctx.beginPath();
     ctx.arc(0, 0, 1, 0, TAU);
     ctx.fill();
     ctx.restore();
+    ctx.globalAlpha = 1;
     flush(front, 3.5);
 
+    ctx.globalAlpha = Math.max(0.25, cosPitch);
     ctx.fillStyle = flareGrad;
     ctx.beginPath();
-    ctx.arc(-1.52, 0.14, 1.25, 0, TAU);
+    ctx.arc(-1.52, 0.14 * bias, 1.25, 0, TAU);
     ctx.fill();
+    ctx.globalAlpha = 1;
   };
 
   const frame = (t: number) => {
     raf = requestAnimationFrame(frame);
-    if (t - last < 33) return;
-    const dt = last ? Math.min(0.1, (t - last) / 1000) : 0;
+    if (t - last < frameInterval) return;
+    const dt = last ? Math.min(0.12, (t - last) / 1000) : 0;
     last = t;
     draw(dt);
   };
@@ -362,23 +461,116 @@ function startBlackHole(canvas: HTMLCanvasElement, anchor: HTMLElement): () => v
     if (!document.hidden && !reduce) raf = requestAnimationFrame(frame);
   };
 
+  // Interaksi mouse / touch 3D (hanya aktif di mode Normal)
+  const onPointerDown = (e: PointerEvent) => {
+    if (!interactive || e.button !== 0) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest("nav, button, a, input, textarea, [role='dialog']")) return;
+    if (!isInsideHitZone(e.clientX, e.clientY)) return;
+
+    dragging = true;
+    activePointerId = e.pointerId;
+    lastPointerX = e.clientX;
+    lastPointerY = e.clientY;
+    velPitch = 0;
+    velYaw = 0;
+    velTilt = 0;
+    document.body.style.cursor = "grabbing";
+    document.body.style.userSelect = "none";
+    onDraggingChange?.(true);
+  };
+
+  const onPointerMove = (e: PointerEvent) => {
+    if (!interactive) return;
+    if (dragging && e.pointerId === activePointerId) {
+      const dx = e.clientX - lastPointerX;
+      const dy = e.clientY - lastPointerY;
+      lastPointerX = e.clientX;
+      lastPointerY = e.clientY;
+
+      const dYaw = dx * 0.0085;
+      const dPitch = dy * 0.0075;
+      const dTilt = dx * 0.0038;
+
+      targetYaw += dYaw;
+      targetPitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, targetPitch + dPitch));
+      targetTilt += dTilt;
+
+      velYaw = dYaw * 0.7;
+      velPitch = dPitch * 0.7;
+      velTilt = dTilt * 0.55;
+      return;
+    }
+
+    const target = e.target as HTMLElement | null;
+    if (target?.closest("nav, button, a, input, textarea")) {
+      document.body.style.cursor = "";
+      return;
+    }
+    document.body.style.cursor = isInsideHitZone(e.clientX, e.clientY) ? "grab" : "";
+  };
+
+  const endDrag = (e?: PointerEvent) => {
+    if (!dragging) return;
+    if (e && activePointerId !== null && e.pointerId !== activePointerId) return;
+    dragging = false;
+    activePointerId = null;
+    document.body.style.cursor = "";
+    document.body.style.userSelect = "";
+    onDraggingChange?.(false);
+  };
+
+  const onDoubleClick = (e: MouseEvent) => {
+    if (!interactive) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest("nav, button, a, input, textarea")) return;
+    if (!isInsideHitZone(e.clientX, e.clientY)) return;
+    targetPitch = DEFAULT_PITCH;
+    targetTilt = DEFAULT_TILT;
+    targetYaw = 0;
+    velPitch = 0;
+    velYaw = 0;
+    velTilt = 0;
+  };
+
   resize();
   if (!reduce) raf = requestAnimationFrame(frame);
   window.addEventListener("resize", resize);
   document.addEventListener("visibilitychange", onVisibility);
+
+  if (interactive) {
+    window.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("pointermove", onPointerMove, { passive: true });
+    window.addEventListener("pointerup", endDrag);
+    window.addEventListener("pointercancel", endDrag);
+    window.addEventListener("dblclick", onDoubleClick);
+  }
+
   return () => {
     cancelAnimationFrame(raf);
     window.removeEventListener("resize", resize);
     document.removeEventListener("visibilitychange", onVisibility);
+    if (interactive) {
+      window.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", endDrag);
+      window.removeEventListener("pointercancel", endDrag);
+      window.removeEventListener("dblclick", onDoubleClick);
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+      onDraggingChange?.(false);
+    }
   };
 }
 
 export function useBlackHole(
   canvasRef: RefObject<HTMLCanvasElement | null>,
-  anchorRef: RefObject<HTMLDivElement | null>
+  anchorRef: RefObject<HTMLDivElement | null>,
+  lagMode: HomeLagMode = "off",
+  onDraggingChange?: (dragging: boolean) => void
 ) {
   useEffect(() => {
     if (!canvasRef.current || !anchorRef.current) return;
-    return startBlackHole(canvasRef.current, anchorRef.current);
-  }, [canvasRef, anchorRef]);
+    return startBlackHole(canvasRef.current, anchorRef.current, lagMode, onDraggingChange);
+  }, [canvasRef, anchorRef, lagMode, onDraggingChange]);
 }

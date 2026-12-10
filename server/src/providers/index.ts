@@ -6,13 +6,37 @@ import {
 import type {
   ChatCompletionInput,
   ChatCompletionOutput,
+  MessageAttachment,
   ProviderId,
+  ProviderMessage,
   ProviderRuntimeConfig,
   ProviderTestResult,
+  TokenUsage,
 } from "./types.js";
 
 function normalizeBase(url: string): string {
   return url.trim().replace(/\/+$/, "");
+}
+
+function parseDataUrl(dataUrl?: string): { mimeType: string; base64: string } | null {
+  if (!dataUrl) return null;
+  const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
+  if (!match) return null;
+  return { mimeType: match[1], base64: match[2] };
+}
+
+function formatTextAttachments(attachments?: MessageAttachment[]): string {
+  if (!attachments || attachments.length === 0) return "";
+  const textBlocks = attachments
+    .filter((a) => a.kind === "text" && a.textContent)
+    .map((a) => `[Lampiran File: ${a.name}]\n\`\`\`\n${a.textContent}\n\`\`\``);
+  return textBlocks.join("\n\n");
+}
+
+function composeMessageText(m: ProviderMessage): string {
+  const files = formatTextAttachments(m.attachments);
+  if (!files) return m.content;
+  return m.content.trim() ? `${m.content}\n\n${files}` : files;
 }
 
 async function extractErrorText(res: Response): Promise<string> {
@@ -32,9 +56,105 @@ async function extractErrorText(res: Response): Promise<string> {
   return raw.slice(0, 260);
 }
 
+/* ===== Payload Builders (Multimodal-aware) ===== */
+
+function buildGeminiContents(messages: ProviderMessage[]) {
+  return messages
+    .filter((m) => m.role !== "system")
+    .map((m) => {
+      const parts: Record<string, unknown>[] = [];
+      const text = composeMessageText(m);
+      if (text) parts.push({ text });
+      for (const att of m.attachments ?? []) {
+        if (att.kind === "image") {
+          const parsed = parseDataUrl(att.dataUrl);
+          if (parsed) {
+            parts.push({
+              inlineData: { mimeType: parsed.mimeType, data: parsed.base64 },
+            });
+          }
+        }
+      }
+      if (parts.length === 0) parts.push({ text: " " });
+      return {
+        role: m.role === "assistant" ? "model" : "user",
+        parts,
+      };
+    });
+}
+
+function buildOpenAIMessages(messages: ProviderMessage[], systemPrompt?: string) {
+  const result: Record<string, unknown>[] = [];
+  if (systemPrompt?.trim()) {
+    result.push({ role: "system", content: systemPrompt.trim() });
+  }
+  for (const m of messages) {
+    const text = composeMessageText(m);
+    const images = (m.attachments ?? []).filter((a) => a.kind === "image" && a.dataUrl);
+    if (images.length > 0 && m.role === "user") {
+      const content: Record<string, unknown>[] = [];
+      if (text) content.push({ type: "text", text });
+      for (const img of images) {
+        content.push({ type: "image_url", image_url: { url: img.dataUrl } });
+      }
+      result.push({ role: m.role, content });
+    } else {
+      result.push({ role: m.role, content: text });
+    }
+  }
+  return result;
+}
+
+function buildAnthropicMessages(messages: ProviderMessage[]) {
+  return messages
+    .filter((m) => m.role !== "system")
+    .map((m) => {
+      const text = composeMessageText(m);
+      const images = (m.attachments ?? []).filter((a) => a.kind === "image" && a.dataUrl);
+      if (images.length > 0 && m.role === "user") {
+        const content: Record<string, unknown>[] = [];
+        for (const img of images) {
+          const parsed = parseDataUrl(img.dataUrl);
+          if (parsed) {
+            content.push({
+              type: "image",
+              source: { type: "base64", media_type: parsed.mimeType, data: parsed.base64 },
+            });
+          }
+        }
+        if (text) content.push({ type: "text", text });
+        return { role: m.role, content };
+      }
+      return { role: m.role, content: text };
+    });
+}
+
+function buildOllamaMessages(messages: ProviderMessage[], systemPrompt?: string) {
+  const result: Record<string, unknown>[] = [];
+  if (systemPrompt?.trim()) {
+    result.push({ role: "system", content: systemPrompt.trim() });
+  }
+  for (const m of messages) {
+    const text = composeMessageText(m);
+    const images = (m.attachments ?? [])
+      .filter((a) => a.kind === "image")
+      .map((a) => parseDataUrl(a.dataUrl)?.base64)
+      .filter((b): b is string => Boolean(b));
+    result.push({
+      role: m.role,
+      content: text,
+      ...(images.length > 0 ? { images } : {}),
+    });
+  }
+  return result;
+}
+
+/* ===== Non-streaming Completions ===== */
+
 async function completeGemini(
   config: ProviderRuntimeConfig,
-  input: ChatCompletionInput
+  input: ChatCompletionInput,
+  signal?: AbortSignal
 ): Promise<ChatCompletionOutput> {
   if (!config.apiKey) {
     throw new Error("API key Google Gemini belum disimpan. Atur di Settings -> AI Providers.");
@@ -43,21 +163,13 @@ async function completeGemini(
   const base = normalizeBase(config.endpoint);
   const url = `${base}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(config.apiKey)}`;
 
-  const contents = input.messages
-    .filter((m) => m.role !== "system")
-    .map((m) => ({
-      role: m.role === "assistant" ? "model" : "user",
-      parts: [{ text: m.content }],
-    }));
-
   const body: Record<string, unknown> = {
-    contents,
+    contents: buildGeminiContents(input.messages),
     generationConfig: {
       ...(typeof input.temperature === "number" ? { temperature: input.temperature } : {}),
       ...(typeof input.maxTokens === "number" ? { maxOutputTokens: input.maxTokens } : {}),
     },
   };
-
   if (input.systemPrompt?.trim()) {
     body.systemInstruction = { parts: [{ text: input.systemPrompt.trim() }] };
   }
@@ -66,34 +178,44 @@ async function completeGemini(
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(45_000),
+    signal: signal ?? AbortSignal.timeout(45_000),
   });
-
   if (!res.ok) {
     throw new Error(`Gemini error (${res.status}): ${await extractErrorText(res)}`);
   }
 
   const data = (await res.json()) as {
-    candidates?: Array<{
-      content?: { parts?: Array<{ text?: string }> };
-    }>;
+    candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }>;
+    usageMetadata?: {
+      promptTokenCount?: number;
+      candidatesTokenCount?: number;
+      totalTokenCount?: number;
+    };
   };
   const reply =
     data.candidates?.[0]?.content?.parts
-      ?.map((p) => p.text ?? "")
+      ?.filter((p) => !p.thought)
+      .map((p) => p.text ?? "")
       .join("")
       .trim() ?? "";
 
-  if (!reply) {
-    throw new Error("Gemini tidak mengembalikan teks jawaban.");
-  }
+  if (!reply) throw new Error("Gemini tidak mengembalikan teks jawaban.");
 
-  return { reply, model, provider: "gemini" };
+  const usage: TokenUsage | undefined = data.usageMetadata
+    ? {
+        promptTokens: data.usageMetadata.promptTokenCount,
+        completionTokens: data.usageMetadata.candidatesTokenCount,
+        totalTokens: data.usageMetadata.totalTokenCount,
+      }
+    : undefined;
+
+  return { reply, model, provider: "gemini", usage };
 }
 
 async function completeOpenAICompatible(
   config: ProviderRuntimeConfig,
-  input: ChatCompletionInput
+  input: ChatCompletionInput,
+  signal?: AbortSignal
 ): Promise<ChatCompletionOutput> {
   if (config.requiresKey && !config.apiKey) {
     throw new Error(`API key ${config.label} belum disimpan. Atur di Settings -> AI Providers.`);
@@ -102,19 +224,8 @@ async function completeOpenAICompatible(
   const base = normalizeBase(config.endpoint);
   const url = `${base}/chat/completions`;
 
-  const messages = [
-    ...(input.systemPrompt?.trim()
-      ? [{ role: "system" as const, content: input.systemPrompt.trim() }]
-      : []),
-    ...input.messages.map((m) => ({ role: m.role, content: m.content })),
-  ];
-
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-  };
-  if (config.apiKey) {
-    headers.Authorization = `Bearer ${config.apiKey}`;
-  }
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (config.apiKey) headers.Authorization = `Bearer ${config.apiKey}`;
   if (config.id === "openrouter") {
     headers["HTTP-Referer"] = "http://localhost:5173";
     headers["X-Title"] = "Nexus AI";
@@ -125,13 +236,12 @@ async function completeOpenAICompatible(
     headers,
     body: JSON.stringify({
       model,
-      messages,
+      messages: buildOpenAIMessages(input.messages, input.systemPrompt),
       ...(typeof input.temperature === "number" ? { temperature: input.temperature } : {}),
       ...(typeof input.maxTokens === "number" ? { max_tokens: input.maxTokens } : {}),
     }),
-    signal: AbortSignal.timeout(45_000),
+    signal: signal ?? AbortSignal.timeout(45_000),
   });
-
   if (!res.ok) {
     throw new Error(`${config.label} error (${res.status}): ${await extractErrorText(res)}`);
   }
@@ -141,6 +251,11 @@ async function completeOpenAICompatible(
     choices?: Array<{
       message?: { content?: string | Array<{ text?: string }> };
     }>;
+    usage?: {
+      prompt_tokens?: number;
+      completion_tokens?: number;
+      total_tokens?: number;
+    };
   };
 
   const rawContent = data.choices?.[0]?.message?.content;
@@ -148,16 +263,23 @@ async function completeOpenAICompatible(
     ? rawContent.map((p) => p.text ?? "").join("").trim()
     : (rawContent ?? "").trim();
 
-  if (!reply) {
-    throw new Error(`${config.label} tidak mengembalikan teks jawaban.`);
-  }
+  if (!reply) throw new Error(`${config.label} tidak mengembalikan teks jawaban.`);
 
-  return { reply, model: data.model || model, provider: config.id };
+  const usage: TokenUsage | undefined = data.usage
+    ? {
+        promptTokens: data.usage.prompt_tokens,
+        completionTokens: data.usage.completion_tokens,
+        totalTokens: data.usage.total_tokens,
+      }
+    : undefined;
+
+  return { reply, model: data.model || model, provider: config.id, usage };
 }
 
 async function completeAnthropic(
   config: ProviderRuntimeConfig,
-  input: ChatCompletionInput
+  input: ChatCompletionInput,
+  signal?: AbortSignal
 ): Promise<ChatCompletionOutput> {
   if (!config.apiKey) {
     throw new Error("API key Anthropic belum disimpan. Atur di Settings -> AI Providers.");
@@ -165,10 +287,6 @@ async function completeAnthropic(
   const model = input.model?.trim() || config.defaultModel;
   const base = normalizeBase(config.endpoint);
   const url = `${base}/messages`;
-
-  const messages = input.messages
-    .filter((m) => m.role !== "system")
-    .map((m) => ({ role: m.role, content: m.content }));
 
   const res = await fetch(url, {
     method: "POST",
@@ -184,11 +302,10 @@ async function completeAnthropic(
         ? { temperature: Math.min(1, Math.max(0, input.temperature)) }
         : {}),
       ...(input.systemPrompt?.trim() ? { system: input.systemPrompt.trim() } : {}),
-      messages,
+      messages: buildAnthropicMessages(input.messages),
     }),
-    signal: AbortSignal.timeout(45_000),
+    signal: signal ?? AbortSignal.timeout(45_000),
   });
-
   if (!res.ok) {
     throw new Error(`Anthropic error (${res.status}): ${await extractErrorText(res)}`);
   }
@@ -196,6 +313,7 @@ async function completeAnthropic(
   const data = (await res.json()) as {
     model?: string;
     content?: Array<{ type?: string; text?: string }>;
+    usage?: { input_tokens?: number; output_tokens?: number };
   };
 
   const reply =
@@ -205,27 +323,27 @@ async function completeAnthropic(
       .join("")
       .trim() ?? "";
 
-  if (!reply) {
-    throw new Error("Anthropic tidak mengembalikan teks jawaban.");
-  }
+  if (!reply) throw new Error("Anthropic tidak mengembalikan teks jawaban.");
 
-  return { reply, model: data.model || model, provider: "anthropic" };
+  const usage: TokenUsage | undefined = data.usage
+    ? {
+        promptTokens: data.usage.input_tokens,
+        completionTokens: data.usage.output_tokens,
+        totalTokens: (data.usage.input_tokens ?? 0) + (data.usage.output_tokens ?? 0),
+      }
+    : undefined;
+
+  return { reply, model: data.model || model, provider: "anthropic", usage };
 }
 
 async function completeOllama(
   config: ProviderRuntimeConfig,
-  input: ChatCompletionInput
+  input: ChatCompletionInput,
+  signal?: AbortSignal
 ): Promise<ChatCompletionOutput> {
   const model = input.model?.trim() || config.defaultModel;
   const base = normalizeBase(config.endpoint);
   const url = `${base}/api/chat`;
-
-  const messages = [
-    ...(input.systemPrompt?.trim()
-      ? [{ role: "system", content: input.systemPrompt.trim() }]
-      : []),
-    ...input.messages.map((m) => ({ role: m.role, content: m.content })),
-  ];
 
   const res = await fetch(url, {
     method: "POST",
@@ -233,15 +351,14 @@ async function completeOllama(
     body: JSON.stringify({
       model,
       stream: false,
-      messages,
+      messages: buildOllamaMessages(input.messages, input.systemPrompt),
       options: {
         ...(typeof input.temperature === "number" ? { temperature: input.temperature } : {}),
         ...(typeof input.maxTokens === "number" ? { num_predict: input.maxTokens } : {}),
       },
     }),
-    signal: AbortSignal.timeout(60_000),
+    signal: signal ?? AbortSignal.timeout(60_000),
   });
-
   if (!res.ok) {
     throw new Error(`Ollama error (${res.status}): ${await extractErrorText(res)}`);
   }
@@ -249,18 +366,27 @@ async function completeOllama(
   const data = (await res.json()) as {
     model?: string;
     message?: { content?: string };
+    prompt_eval_count?: number;
+    eval_count?: number;
   };
   const reply = data.message?.content?.trim() ?? "";
+  if (!reply) throw new Error("Ollama tidak mengembalikan teks jawaban.");
 
-  if (!reply) {
-    throw new Error("Ollama tidak mengembalikan teks jawaban.");
-  }
+  const usage: TokenUsage | undefined =
+    typeof data.prompt_eval_count === "number" || typeof data.eval_count === "number"
+      ? {
+          promptTokens: data.prompt_eval_count,
+          completionTokens: data.eval_count,
+          totalTokens: (data.prompt_eval_count ?? 0) + (data.eval_count ?? 0),
+        }
+      : undefined;
 
-  return { reply, model: data.model || model, provider: "ollama" };
+  return { reply, model: data.model || model, provider: "ollama", usage };
 }
 
 export async function completeWithProvider(
-  input: ChatCompletionInput
+  input: ChatCompletionInput,
+  signal?: AbortSignal
 ): Promise<ChatCompletionOutput> {
   const providerId: ProviderId = isProviderId(input.provider)
     ? input.provider
@@ -269,27 +395,423 @@ export async function completeWithProvider(
 
   switch (providerId) {
     case "gemini":
-      return completeGemini(config, input);
+      return completeGemini(config, input, signal);
     case "openai":
     case "openrouter":
     case "groq":
     case "custom":
-      return completeOpenAICompatible(config, input);
+      return completeOpenAICompatible(config, input, signal);
     case "anthropic":
-      return completeAnthropic(config, input);
+      return completeAnthropic(config, input, signal);
     case "ollama":
-      return completeOllama(config, input);
+      return completeOllama(config, input, signal);
     case "mock":
     default: {
-      const last = input.messages.at(-1)?.content ?? "";
+      const lastMsg = input.messages.at(-1);
+      const last = lastMsg?.content ?? "";
+      const attCount = lastMsg?.attachments?.length ?? 0;
+      const attNote = attCount > 0 ? ` (+ ${attCount} lampiran diterima)` : "";
+      const reply = `[Nexus Proxy Mock] Pesan diterima: "${last}"${attNote}. Simpan API key provider sungguhan di **Settings -> AI Providers** untuk jawaban LLM asli.`;
       return {
-        reply: `[Nexus Proxy Mock] Pesan diterima: "${last}". Simpan API key provider sungguhan di Settings -> AI Providers untuk jawaban LLM asli.`,
+        reply,
         model: input.model || "mock",
         provider: "mock",
+        usage: {
+          promptTokens: Math.max(1, Math.ceil(last.length / 4)),
+          completionTokens: Math.max(1, Math.ceil(reply.length / 4)),
+          totalTokens: Math.max(2, Math.ceil((last.length + reply.length) / 4)),
+        },
       };
     }
   }
 }
+
+/* ===== Streaming SSE Helpers ===== */
+
+async function readSSEStream(
+  res: Response,
+  onData: (dataStr: string) => void
+): Promise<void> {
+  const reader = res.body?.getReader();
+  if (!reader) return;
+  const decoder = new TextDecoder();
+  let buffer = "";
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split(/\r?\n/);
+      buffer = lines.pop() ?? "";
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith("data:")) continue;
+        const payload = trimmed.slice(5).trim();
+        if (payload && payload !== "[DONE]") {
+          onData(payload);
+        }
+      }
+    }
+    if (buffer.trim().startsWith("data:")) {
+      const payload = buffer.trim().slice(5).trim();
+      if (payload && payload !== "[DONE]") onData(payload);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+export interface StreamOptions {
+  onChunk: (delta: string) => void;
+  signal?: AbortSignal;
+}
+
+async function streamGemini(
+  config: ProviderRuntimeConfig,
+  input: ChatCompletionInput,
+  opts: StreamOptions
+): Promise<ChatCompletionOutput> {
+  if (!config.apiKey) {
+    throw new Error("API key Google Gemini belum disimpan. Atur di Settings -> AI Providers.");
+  }
+  const model = input.model?.trim() || config.defaultModel;
+  const base = normalizeBase(config.endpoint);
+  const url = `${base}/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(config.apiKey)}`;
+
+  const body: Record<string, unknown> = {
+    contents: buildGeminiContents(input.messages),
+    generationConfig: {
+      ...(typeof input.temperature === "number" ? { temperature: input.temperature } : {}),
+      ...(typeof input.maxTokens === "number" ? { maxOutputTokens: input.maxTokens } : {}),
+    },
+  };
+  if (input.systemPrompt?.trim()) {
+    body.systemInstruction = { parts: [{ text: input.systemPrompt.trim() }] };
+  }
+
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal: opts.signal,
+  });
+  if (!res.ok) {
+    throw new Error(`Gemini error (${res.status}): ${await extractErrorText(res)}`);
+  }
+
+  let reply = "";
+  let usage: TokenUsage | undefined;
+
+  await readSSEStream(res, (payload) => {
+    try {
+      const json = JSON.parse(payload) as {
+        candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }>;
+        usageMetadata?: {
+          promptTokenCount?: number;
+          candidatesTokenCount?: number;
+          totalTokenCount?: number;
+        };
+      };
+      const delta =
+        json.candidates?.[0]?.content?.parts
+          ?.filter((p) => !p.thought)
+          .map((p) => p.text ?? "")
+          .join("") ?? "";
+      if (delta) {
+        reply += delta;
+        opts.onChunk(delta);
+      }
+      if (json.usageMetadata) {
+        usage = {
+          promptTokens: json.usageMetadata.promptTokenCount,
+          completionTokens: json.usageMetadata.candidatesTokenCount,
+          totalTokens: json.usageMetadata.totalTokenCount,
+        };
+      }
+    } catch {
+      // Abaikan chunk parsial yang tidak valid
+    }
+  });
+
+  return { reply, model, provider: "gemini", usage };
+}
+
+async function streamOpenAICompatible(
+  config: ProviderRuntimeConfig,
+  input: ChatCompletionInput,
+  opts: StreamOptions
+): Promise<ChatCompletionOutput> {
+  if (config.requiresKey && !config.apiKey) {
+    throw new Error(`API key ${config.label} belum disimpan. Atur di Settings -> AI Providers.`);
+  }
+  const model = input.model?.trim() || config.defaultModel;
+  const base = normalizeBase(config.endpoint);
+  const url = `${base}/chat/completions`;
+
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (config.apiKey) headers.Authorization = `Bearer ${config.apiKey}`;
+  if (config.id === "openrouter") {
+    headers["HTTP-Referer"] = "http://localhost:5173";
+    headers["X-Title"] = "Nexus AI";
+  }
+
+  const res = await fetch(url, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      model,
+      stream: true,
+      messages: buildOpenAIMessages(input.messages, input.systemPrompt),
+      ...(typeof input.temperature === "number" ? { temperature: input.temperature } : {}),
+      ...(typeof input.maxTokens === "number" ? { max_tokens: input.maxTokens } : {}),
+    }),
+    signal: opts.signal,
+  });
+  if (!res.ok) {
+    throw new Error(`${config.label} error (${res.status}): ${await extractErrorText(res)}`);
+  }
+
+  let reply = "";
+  let resolvedModel = model;
+  let usage: TokenUsage | undefined;
+
+  await readSSEStream(res, (payload) => {
+    try {
+      const json = JSON.parse(payload) as {
+        model?: string;
+        choices?: Array<{ delta?: { content?: string } }>;
+        usage?: {
+          prompt_tokens?: number;
+          completion_tokens?: number;
+          total_tokens?: number;
+        };
+      };
+      if (json.model) resolvedModel = json.model;
+      const delta = json.choices?.[0]?.delta?.content ?? "";
+      if (delta) {
+        reply += delta;
+        opts.onChunk(delta);
+      }
+      if (json.usage) {
+        usage = {
+          promptTokens: json.usage.prompt_tokens,
+          completionTokens: json.usage.completion_tokens,
+          totalTokens: json.usage.total_tokens,
+        };
+      }
+    } catch {
+      // Abaikan chunk parsial
+    }
+  });
+
+  return { reply, model: resolvedModel, provider: config.id, usage };
+}
+
+async function streamAnthropic(
+  config: ProviderRuntimeConfig,
+  input: ChatCompletionInput,
+  opts: StreamOptions
+): Promise<ChatCompletionOutput> {
+  if (!config.apiKey) {
+    throw new Error("API key Anthropic belum disimpan. Atur di Settings -> AI Providers.");
+  }
+  const model = input.model?.trim() || config.defaultModel;
+  const base = normalizeBase(config.endpoint);
+  const url = `${base}/messages`;
+
+  const res = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-api-key": config.apiKey,
+      "anthropic-version": "2023-06-01",
+    },
+    body: JSON.stringify({
+      model,
+      stream: true,
+      max_tokens: typeof input.maxTokens === "number" ? input.maxTokens : 2048,
+      ...(typeof input.temperature === "number"
+        ? { temperature: Math.min(1, Math.max(0, input.temperature)) }
+        : {}),
+      ...(input.systemPrompt?.trim() ? { system: input.systemPrompt.trim() } : {}),
+      messages: buildAnthropicMessages(input.messages),
+    }),
+    signal: opts.signal,
+  });
+  if (!res.ok) {
+    throw new Error(`Anthropic error (${res.status}): ${await extractErrorText(res)}`);
+  }
+
+  let reply = "";
+  let resolvedModel = model;
+  let promptTokens = 0;
+  let completionTokens = 0;
+
+  await readSSEStream(res, (payload) => {
+    try {
+      const json = JSON.parse(payload) as {
+        type?: string;
+        message?: { model?: string; usage?: { input_tokens?: number } };
+        delta?: { type?: string; text?: string };
+        usage?: { output_tokens?: number };
+      };
+      if (json.type === "message_start" && json.message) {
+        if (json.message.model) resolvedModel = json.message.model;
+        if (json.message.usage?.input_tokens) promptTokens = json.message.usage.input_tokens;
+      }
+      if (json.type === "content_block_delta" && json.delta?.text) {
+        reply += json.delta.text;
+        opts.onChunk(json.delta.text);
+      }
+      if (json.type === "message_delta" && json.usage?.output_tokens) {
+        completionTokens = json.usage.output_tokens;
+      }
+    } catch {
+      // Abaikan chunk parsial
+    }
+  });
+
+  const usage: TokenUsage | undefined =
+    promptTokens || completionTokens
+      ? {
+          promptTokens,
+          completionTokens,
+          totalTokens: promptTokens + completionTokens,
+        }
+      : undefined;
+
+  return { reply, model: resolvedModel, provider: "anthropic", usage };
+}
+
+async function streamOllama(
+  config: ProviderRuntimeConfig,
+  input: ChatCompletionInput,
+  opts: StreamOptions
+): Promise<ChatCompletionOutput> {
+  const model = input.model?.trim() || config.defaultModel;
+  const base = normalizeBase(config.endpoint);
+  const url = `${base}/api/chat`;
+
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model,
+      stream: true,
+      messages: buildOllamaMessages(input.messages, input.systemPrompt),
+      options: {
+        ...(typeof input.temperature === "number" ? { temperature: input.temperature } : {}),
+        ...(typeof input.maxTokens === "number" ? { num_predict: input.maxTokens } : {}),
+      },
+    }),
+    signal: opts.signal,
+  });
+  if (!res.ok) {
+    throw new Error(`Ollama error (${res.status}): ${await extractErrorText(res)}`);
+  }
+
+  const reader = res.body?.getReader();
+  if (!reader) return { reply: "", model, provider: "ollama" };
+
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let reply = "";
+  let resolvedModel = model;
+  let usage: TokenUsage | undefined;
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split(/\r?\n/);
+      buffer = lines.pop() ?? "";
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        try {
+          const json = JSON.parse(line) as {
+            model?: string;
+            message?: { content?: string };
+            prompt_eval_count?: number;
+            eval_count?: number;
+          };
+          if (json.model) resolvedModel = json.model;
+          const delta = json.message?.content ?? "";
+          if (delta) {
+            reply += delta;
+            opts.onChunk(delta);
+          }
+          if (typeof json.prompt_eval_count === "number" || typeof json.eval_count === "number") {
+            usage = {
+              promptTokens: json.prompt_eval_count,
+              completionTokens: json.eval_count,
+              totalTokens: (json.prompt_eval_count ?? 0) + (json.eval_count ?? 0),
+            };
+          }
+        } catch {
+          // Abaikan baris NDJSON parsial
+        }
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  return { reply, model: resolvedModel, provider: "ollama", usage };
+}
+
+export async function streamWithProvider(
+  input: ChatCompletionInput,
+  opts: StreamOptions
+): Promise<ChatCompletionOutput> {
+  const providerId: ProviderId = isProviderId(input.provider)
+    ? input.provider
+    : getActiveProviderId();
+  const config = getProviderRuntimeConfig(providerId);
+
+  switch (providerId) {
+    case "gemini":
+      return streamGemini(config, input, opts);
+    case "openai":
+    case "openrouter":
+    case "groq":
+    case "custom":
+      return streamOpenAICompatible(config, input, opts);
+    case "anthropic":
+      return streamAnthropic(config, input, opts);
+    case "ollama":
+      return streamOllama(config, input, opts);
+    case "mock":
+    default: {
+      const lastMsg = input.messages.at(-1);
+      const last = lastMsg?.content ?? "";
+      const attCount = lastMsg?.attachments?.length ?? 0;
+      const attNote = attCount > 0 ? ` (+ ${attCount} lampiran diterima)` : "";
+      const fullText = `[Nexus Proxy Mock] Pesan diterima: "${last}"${attNote}.\n\nStreaming SSE aktif! Sambungkan API key sungguhan di **Settings -> AI Providers** untuk jawaban LLM asli.`;
+      const tokens = fullText.split(/(\s+)/);
+      let reply = "";
+      for (const tok of tokens) {
+        if (opts.signal?.aborted) break;
+        reply += tok;
+        opts.onChunk(tok);
+        await new Promise((r) => setTimeout(r, 22));
+      }
+      return {
+        reply,
+        model: input.model || "mock",
+        provider: "mock",
+        usage: {
+          promptTokens: Math.max(1, Math.ceil(last.length / 4)),
+          completionTokens: Math.max(1, Math.ceil(reply.length / 4)),
+          totalTokens: Math.max(2, Math.ceil((last.length + reply.length) / 4)),
+        },
+      };
+    }
+  }
+}
+
+/* ===== Connection Test ===== */
 
 export async function testProviderConnection(
   providerId: ProviderId,
@@ -408,7 +930,6 @@ export async function testProviderConnection(
       };
     }
 
-    // OpenAI-compatible (openai, openrouter, groq, custom)
     const headers: Record<string, string> = {};
     if (config.apiKey) headers.Authorization = `Bearer ${config.apiKey}`;
     if (providerId === "openrouter") {
@@ -451,6 +972,8 @@ export async function testProviderConnection(
   }
 }
 
+/* ===== Conversation Title Summarizer ===== */
+
 export type ThreadCategory = "doc" | "voice" | "analytics" | "creative" | "general";
 
 export interface ConversationTitleResult {
@@ -489,7 +1012,6 @@ function cleanTitleText(raw: string): string {
     .replace(/\s+/g, " ")
     .trim();
 
-  // Hapus kata gantung (preposisi/konjungsi) di akhir judul agar tidak terpotong aneh
   const trailingStopword =
     /\s+(dengan|untuk|yang|di|ke|dari|dan|atau|pada|tentang|sebagai|dalam|adalah|length|panjang|jumlah|with|for|of|in|to|on|at|and|or|the|a|an)$/i;
   while (trailingStopword.test(cleaned)) {
@@ -545,17 +1067,14 @@ function normalizePromptToTopic(raw: string): string {
     .replace(/\s+/g, " ")
     .trim();
 
-  // Hapus sapaan/pengantar/acknowledgement singkat di awal
   const greetingPrefix =
     /^(halo|hai|hey|hello|hi|pagi|siang|sore|malam|permisi|tes|test|bro|min|nexus|baik|tentu|siap|oke|ok|sure|certainly)\b[\s,!.?-]*/gi;
   text = text.replace(greetingPrefix, "").trim();
 
-  // Abaikan frasa balasan generik AI
   if (/^(ada yang bisa|ini hasilnya|berikut adalah|how can i help|here is)/i.test(text)) {
     return "";
   }
 
-  // Hapus frasa sopan santun pembuka
   text = text
     .replace(
       /^(tolong\s+|please\s+|coba\s+|bisa\s+tolong\s+|bisa\s+bantu\s+|bantu\s+(aku|saya|gue|gw)?\s*|aku\s+mau\s+|saya\s+mau\s+|mau\s+tanya\s+|can\s+you\s+|could\s+you\s+|help\s+me\s+)+/gi,
@@ -563,7 +1082,6 @@ function normalizePromptToTopic(raw: string): string {
     )
     .trim();
 
-  // Ubah kalimat perintah menjadi frasa topik yang natural
   const commandRewrites: [RegExp, string][] = [
     [/^(buatkan|bikinkan|buatin|buat|bikin)\s+(?:untuk\s+)?(?:aku|saya|gue|gw|kami|kita)?\s*/i, "Membuat "],
     [/^(tuliskan|tulisin|tulis)\s+(?:untuk\s+)?(?:aku|saya|gue|gw)?\s*/i, "Menulis "],
@@ -588,10 +1106,8 @@ function normalizePromptToTopic(raw: string): string {
     }
   }
 
-  // Ambil klausa pertama yang utuh
   text = text.split(/[.\n!?;]/)[0]?.trim() || text;
 
-  // Pangkas modifier detail panjang/format di belakang jika kalimat cukup panjang
   const withoutConstraint = text
     .replace(
       /\s+(?:dengan\s+(?:length|panjang|jumlah|batas|maksimal|minimal|format|gaya)|sebanyak|sekitar|minimal|maksimal|panjangnya)\b.*$/i,

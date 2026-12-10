@@ -1,11 +1,25 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { generateChatTitle, sendChatMessage } from "@/services/ai/client";
-import { loadFromStorage, saveToStorage } from "@/services/storage/localStorage";
-import type { ChatMessage, ChatThread } from "@/types/chat";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  fetchUrlTool,
+  generateChatTitle,
+  sendChatMessage,
+  streamChatMessage,
+  webSearchTool,
+} from "@/services/ai/client";
+import { detectMemoryCandidate } from "@/services/memory";
+import { idbDelete, idbGet, idbSet } from "@/services/storage/indexedDb";
+import { loadFromStorage } from "@/services/storage/localStorage";
+import {
+  extractPublicUrls,
+  parseAssistantDirectives,
+  TOOL_SYSTEM_INSTRUCTIONS,
+} from "@/services/tools";
+import type { ChatMessage, ChatThread, MessageAttachment } from "@/types/chat";
 import type { AssistantSettings } from "@/types/settings";
 import type { UserProfileData } from "@/types/user";
 
-const THREADS_KEY = "nexus.threads.v1";
+const IDB_THREADS_KEY = "nexus.threads.v2";
+const LEGACY_LS_KEY = "nexus.threads.v1";
 
 function createInitialThreads(): ChatThread[] {
   const now = Date.now();
@@ -28,7 +42,7 @@ function createInitialThreads(): ChatThread[] {
           id: "m-2",
           role: "assistant",
           content:
-            "Hey there! I'm Nexus, your personal AI assistant here to make things easier for you. Whether you need quick answers, help with tasks, research, or brainstorming ideas, I've got you covered. Just type your request below and let's get started.",
+            "Hey there! I'm **Nexus**, your personal AI assistant.\n\n- Quick answers, coding, and formatted **Markdown** + code blocks\n- Multimodal attachments (images & code/text files) + voice input\n- **Web Search** (`/web`), baca link URL otomatis, serta **Notes & Tasks** personal\n\nKetik `/` di kolom chat untuk melihat slash commands atau tekan `Ctrl+K` untuk Command Palette.",
           createdAt: now - 110_000,
         },
       ],
@@ -49,7 +63,7 @@ function createInitialThreads(): ChatThread[] {
           id: "m-4",
           role: "assistant",
           content:
-            "Tentu! Mulai dari 3 fokus utama: selesaikan arsitektur UI Nexus, integrasikan provider AI di backend proxy, lalu tambahkan memori personal untuk preferensi harianmu.",
+            "Tentu! Mulai dari 3 fokus utama:\n1. Selesaikan arsitektur UI Nexus\n2. Integrasikan provider AI di backend proxy\n3. Tambahkan memori personal untuk preferensi harianmu",
           createdAt: now - 3 * 60 * 60 * 1000 + 5000,
         },
       ],
@@ -80,12 +94,15 @@ function createInitialThreads(): ChatThread[] {
 
 function composeSystemPrompt(
   settings: AssistantSettings,
-  profile?: UserProfileData
+  profile?: UserProfileData,
+  extraToolContext?: string
 ): string {
   const parts: string[] = [];
   if (settings.systemPrompt.trim()) {
     parts.push(settings.systemPrompt.trim());
   }
+
+  parts.push(TOOL_SYSTEM_INSTRUCTIONS);
 
   if (profile) {
     const prefLines: string[] = [];
@@ -127,43 +144,98 @@ function composeSystemPrompt(
     }
   }
 
+  if (extraToolContext?.trim()) {
+    parts.push(extraToolContext.trim());
+  }
+
   return parts.join("\n\n");
 }
 
-export function useChat(settings: AssistantSettings, profile?: UserProfileData) {
-  const [threads, setThreads] = useState<ChatThread[]>(() =>
-    settings.saveHistoryLocally
-      ? loadFromStorage(THREADS_KEY, createInitialThreads())
-      : createInitialThreads()
-  );
-  const [activeThreadId, setActiveThreadId] = useState<string>(() => threads[0]?.id ?? "");
+interface AssistantActionCallbacks {
+  onAddNote?: (title: string, content: string) => void;
+  onAddTask?: (text: string) => void;
+}
+
+export function useChat(
+  settings: AssistantSettings,
+  profile?: UserProfileData,
+  actions?: AssistantActionCallbacks
+) {
+  const [threads, setThreads] = useState<ChatThread[]>(() => createInitialThreads());
+  const [hydrated, setHydrated] = useState(false);
+  const [activeThreadId, setActiveThreadId] = useState<string>("welcome-thread");
   const [searchQuery, setSearchQuery] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [toolStatus, setToolStatus] = useState<string | null>(null);
+  const [actionToast, setActionToast] = useState<string | null>(null);
+  const [memorySuggestion, setMemorySuggestion] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
+  // Muat dari IndexedDB + migrasi otomatis 1x dari localStorage lama
   useEffect(() => {
+    let active = true;
+    void (async () => {
+      if (!settings.saveHistoryLocally) {
+        if (active) setHydrated(true);
+        return;
+      }
+
+      const idbData = await idbGet<ChatThread[]>(IDB_THREADS_KEY);
+      if (!active) return;
+
+      if (Array.isArray(idbData) && idbData.length > 0) {
+        setThreads(idbData);
+        setActiveThreadId(idbData[0].id);
+      } else {
+        const legacy = loadFromStorage<ChatThread[] | null>(LEGACY_LS_KEY, null);
+        if (Array.isArray(legacy) && legacy.length > 0) {
+          setThreads(legacy);
+          setActiveThreadId(legacy[0].id);
+          await idbSet(IDB_THREADS_KEY, legacy);
+          try {
+            window.localStorage.removeItem(LEGACY_LS_KEY);
+          } catch {
+            // Abaikan
+          }
+        }
+      }
+      setHydrated(true);
+    })();
+
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Sinkronkan ke IndexedDB saat threads berubah atau toggle saveHistoryLocally berubah
+  useEffect(() => {
+    if (!hydrated) return;
     if (!settings.saveHistoryLocally) {
+      void idbDelete(IDB_THREADS_KEY);
       try {
-        window.localStorage.removeItem(THREADS_KEY);
+        window.localStorage.removeItem(LEGACY_LS_KEY);
       } catch {
         // Abaikan
       }
     } else {
-      saveToStorage(THREADS_KEY, threads);
+      void idbSet(IDB_THREADS_KEY, threads);
     }
-  }, [settings.saveHistoryLocally, threads]);
+  }, [hydrated, settings.saveHistoryLocally, threads]);
+
+  const showToast = useCallback((text: string) => {
+    setActionToast(text);
+    window.setTimeout(() => {
+      setActionToast((cur) => (cur === text ? null : cur));
+    }, 3500);
+  }, []);
 
   const persistThreads = useCallback(
     (updater: (prev: ChatThread[]) => ChatThread[]) => {
-      setThreads((prev) => {
-        const next = updater(prev);
-        if (settings.saveHistoryLocally) {
-          saveToStorage(THREADS_KEY, next);
-        }
-        return next;
-      });
+      setThreads((prev) => updater(prev));
     },
-    [settings.saveHistoryLocally]
+    []
   );
 
   const activeThread = useMemo(
@@ -173,15 +245,30 @@ export function useChat(settings: AssistantSettings, profile?: UserProfileData) 
 
   const filteredThreads = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return threads;
-    return threads.filter(
-      (t) =>
-        t.title.toLowerCase().includes(q) ||
-        t.messages.some((m) => m.content.toLowerCase().includes(q))
-    );
+    const list = q
+      ? threads.filter(
+          (t) =>
+            t.title.toLowerCase().includes(q) ||
+            t.messages.some((m) => m.content.toLowerCase().includes(q))
+        )
+      : threads;
+
+    // Thread yang di-pin selalu di urutan paling atas
+    return [...list].sort((a, b) => {
+      if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
+      return b.updatedAt - a.updatedAt;
+    });
   }, [threads, searchQuery]);
 
+  const stop = useCallback(() => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setIsLoading(false);
+    setToolStatus(null);
+  }, []);
+
   const createNewChat = useCallback(() => {
+    stop();
     const newThread: ChatThread = {
       id: crypto.randomUUID(),
       title: "New Chat",
@@ -192,15 +279,40 @@ export function useChat(settings: AssistantSettings, profile?: UserProfileData) 
     persistThreads((prev) => [newThread, ...prev]);
     setActiveThreadId(newThread.id);
     setError(null);
-  }, [persistThreads]);
+  }, [persistThreads, stop]);
 
-  const selectThread = useCallback((id: string) => {
-    setActiveThreadId(id);
-    setError(null);
-  }, []);
+  const selectThread = useCallback(
+    (id: string) => {
+      stop();
+      setActiveThreadId(id);
+      setError(null);
+    },
+    [stop]
+  );
+
+  const pinThread = useCallback(
+    (id: string) => {
+      persistThreads((prev) =>
+        prev.map((t) => (t.id === id ? { ...t, pinned: !t.pinned } : t))
+      );
+    },
+    [persistThreads]
+  );
+
+  const renameThread = useCallback(
+    (id: string, newTitle: string) => {
+      const clean = newTitle.trim();
+      if (!clean) return;
+      persistThreads((prev) =>
+        prev.map((t) => (t.id === id ? { ...t, title: clean.slice(0, 64) } : t))
+      );
+    },
+    [persistThreads]
+  );
 
   const deleteThread = useCallback(
     (id: string) => {
+      if (id === activeThreadId) stop();
       persistThreads((prev) => {
         const remaining = prev.filter((t) => t.id !== id);
         if (remaining.length === 0) {
@@ -220,10 +332,11 @@ export function useChat(settings: AssistantSettings, profile?: UserProfileData) 
         return remaining;
       });
     },
-    [activeThreadId, persistThreads]
+    [activeThreadId, persistThreads, stop]
   );
 
   const clearAllThreads = useCallback(() => {
+    stop();
     const fresh: ChatThread = {
       id: crypto.randomUUID(),
       title: "New Chat",
@@ -234,7 +347,31 @@ export function useChat(settings: AssistantSettings, profile?: UserProfileData) 
     persistThreads(() => [fresh]);
     setActiveThreadId(fresh.id);
     setError(null);
-  }, [persistThreads]);
+  }, [persistThreads, stop]);
+
+  const importThreads = useCallback(
+    (incoming: ChatThread[]) => {
+      if (!Array.isArray(incoming) || incoming.length === 0) return 0;
+      const valid = incoming.filter(
+        (t) =>
+          t &&
+          typeof t.id === "string" &&
+          typeof t.title === "string" &&
+          Array.isArray(t.messages)
+      );
+      if (valid.length === 0) return 0;
+
+      persistThreads((prev) => {
+        const existingIds = new Set(prev.map((t) => t.id));
+        const deduped = valid.map((t) =>
+          existingIds.has(t.id) ? { ...t, id: crypto.randomUUID() } : t
+        );
+        return [...deduped, ...prev];
+      });
+      return valid.length;
+    },
+    [persistThreads]
+  );
 
   const toggleFeedback = useCallback(
     (messageId: string, value: "up" | "down") => {
@@ -278,10 +415,353 @@ export function useChat(settings: AssistantSettings, profile?: UserProfileData) 
     [activeThread, persistThreads]
   );
 
+  const runCompletion = useCallback(
+    async (
+      threadId: string,
+      currentTitle: string,
+      historyMessages: ChatMessage[],
+      options?: { forceTitleRefresh?: boolean; webSearch?: boolean; searchQuery?: string }
+    ) => {
+      const controller = new AbortController();
+      abortRef.current = controller;
+      setIsLoading(true);
+      setError(null);
+
+      // 1. Pre-LLM Tools (Web Search & URL Reader)
+      let extraToolContext = "";
+      const lastUserText =
+        [...historyMessages].reverse().find((m) => m.role === "user")?.content ?? "";
+
+      try {
+        const toolBlocks: string[] = [];
+
+        if (options?.webSearch) {
+          const q = (options.searchQuery || lastUserText).trim();
+          if (q) {
+            setToolStatus(`Mencari di web: "${q.slice(0, 40)}"...`);
+            const searchRes = await webSearchTool(q, settings.proxyBaseUrl);
+            if (searchRes.results.length > 0) {
+              const formatted = searchRes.results
+                .map((r, idx) => `${idx + 1}. ${r.title} (${r.url})\n   ${r.snippet}`)
+                .join("\n");
+              toolBlocks.push(
+                `Hasil pencarian web terbaru untuk "${q}":\n${formatted}\nGunakan informasi di atas dan sertakan sumber URL bila relevan.`
+              );
+            }
+          }
+        }
+
+        const urls = extractPublicUrls(lastUserText);
+        if (urls.length > 0 && !controller.signal.aborted) {
+          setToolStatus(`Membaca halaman ${urls[0]}...`);
+          for (const url of urls) {
+            try {
+              const page = await fetchUrlTool(url, settings.proxyBaseUrl);
+              toolBlocks.push(
+                `Konten dari URL ${page.url} (Judul: ${page.title}):\n${page.excerpt}`
+              );
+            } catch {
+              // Lanjut meski URL gagal diakses
+            }
+          }
+        }
+
+        extraToolContext = toolBlocks.join("\n\n");
+      } catch {
+        // Kegagalan tool tidak memblokir chat utama
+      } finally {
+        setToolStatus(null);
+      }
+
+      if (controller.signal.aborted) {
+        setIsLoading(false);
+        return;
+      }
+
+      const payload = {
+        provider: settings.activeProvider,
+        messages: historyMessages.map(({ role, content, attachments }) => ({
+          role,
+          content,
+          ...(attachments && attachments.length > 0 ? { attachments } : {}),
+        })),
+        model: settings.model,
+        systemPrompt: composeSystemPrompt(settings, profile, extraToolContext),
+        temperature: settings.temperature,
+        maxTokens: settings.maxTokens,
+      };
+
+      const assistantId = crypto.randomUUID();
+      let finalReply = "";
+      let finalUsage: ChatMessage["usage"] = undefined;
+
+      try {
+        if (settings.streamResponse) {
+          const placeholder: ChatMessage = {
+            id: assistantId,
+            role: "assistant",
+            content: "",
+            createdAt: Date.now(),
+          };
+          persistThreads((prev) =>
+            prev.map((t) =>
+              t.id === threadId
+                ? { ...t, updatedAt: Date.now(), messages: [...historyMessages, placeholder] }
+                : t
+            )
+          );
+
+          await streamChatMessage(
+            payload,
+            {
+              onChunk: (delta) => {
+                finalReply += delta;
+                persistThreads((prev) =>
+                  prev.map((t) =>
+                    t.id !== threadId
+                      ? t
+                      : {
+                          ...t,
+                          updatedAt: Date.now(),
+                          messages: t.messages.map((m) =>
+                            m.id === assistantId ? { ...m, content: finalReply } : m
+                          ),
+                        }
+                  )
+                );
+              },
+              onDone: (meta) => {
+                finalUsage = meta.usage;
+                if (meta.usage) {
+                  persistThreads((prev) =>
+                    prev.map((t) =>
+                      t.id !== threadId
+                        ? t
+                        : {
+                            ...t,
+                            messages: t.messages.map((m) =>
+                              m.id === assistantId ? { ...m, usage: meta.usage } : m
+                            ),
+                          }
+                    )
+                  );
+                }
+              },
+            },
+            settings.proxyBaseUrl,
+            controller.signal
+          );
+        } else {
+          const res = await sendChatMessage(
+            payload,
+            settings.proxyBaseUrl,
+            controller.signal
+          );
+          finalReply = res.reply;
+          finalUsage = res.usage;
+          const assistantMsg: ChatMessage = {
+            id: assistantId,
+            role: "assistant",
+            content: res.reply,
+            createdAt: Date.now(),
+            usage: res.usage,
+          };
+          persistThreads((prev) =>
+            prev.map((t) =>
+              t.id === threadId
+                ? { ...t, updatedAt: Date.now(), messages: [...historyMessages, assistantMsg] }
+                : t
+            )
+          );
+        }
+
+        if (!finalReply.trim()) {
+          persistThreads((prev) =>
+            prev.map((t) =>
+              t.id !== threadId
+                ? t
+                : { ...t, messages: t.messages.filter((m) => m.id !== assistantId) }
+            )
+          );
+          if (!controller.signal.aborted) {
+            setError(
+              "AI tidak mengembalikan teks jawaban. Cek status proxy server & provider di Settings -> AI Providers."
+            );
+          }
+          return;
+        }
+
+        // 2. Post-LLM Tool Directives (Notes, Tasks, Auto-Memory)
+        const parsed = parseAssistantDirectives(finalReply);
+        const visibleReply = parsed.cleanReply || finalReply;
+        if (visibleReply !== finalReply) {
+          persistThreads((prev) =>
+            prev.map((t) =>
+              t.id !== threadId
+                ? t
+                : {
+                    ...t,
+                    messages: t.messages.map((m) =>
+                      m.id === assistantId ? { ...m, content: visibleReply } : m
+                    ),
+                  }
+            )
+          );
+        }
+
+        if (parsed.notes.length > 0 && actions?.onAddNote) {
+          parsed.notes.forEach((n) => actions.onAddNote?.(n.title, n.content));
+          showToast(`Catatan disimpan: "${parsed.notes[0].title}"`);
+        }
+        if (parsed.tasks.length > 0 && actions?.onAddTask) {
+          parsed.tasks.forEach((t) => actions.onAddTask?.(t));
+          showToast(`Tugas ditambahkan: "${parsed.tasks[0]}"`);
+        }
+
+        if (parsed.memories.length > 0) {
+          const fact = parsed.memories[0];
+          const exists = profile?.personalFacts.some(
+            (f) => f.text.toLowerCase() === fact.toLowerCase()
+          );
+          if (!exists) setMemorySuggestion(fact);
+        } else if (profile) {
+          const heuristicFact = detectMemoryCandidate(lastUserText, profile.personalFacts);
+          if (heuristicFact) setMemorySuggestion(heuristicFact);
+        }
+
+        const conversationAfterReply: ChatMessage[] = [
+          ...historyMessages,
+          {
+            id: assistantId,
+            role: "assistant",
+            content: visibleReply,
+            createdAt: Date.now(),
+            usage: finalUsage,
+          },
+        ];
+
+        const shouldRefreshContext =
+          options?.forceTitleRefresh ||
+          currentTitle === "New Chat" ||
+          currentTitle === "Diskusi Baru" ||
+          conversationAfterReply.length === 2 ||
+          conversationAfterReply.length === 4 ||
+          conversationAfterReply.length === 6;
+
+        if (shouldRefreshContext && !controller.signal.aborted) {
+          void generateChatTitle(
+            {
+              provider: settings.activeProvider,
+              model: settings.model,
+              messages: conversationAfterReply.map(({ role, content }) => ({
+                role,
+                content,
+              })),
+            },
+            settings.proxyBaseUrl
+          )
+            .then((summary) => {
+              if (!summary.title?.trim()) return;
+              persistThreads((prev) =>
+                prev.map((t) =>
+                  t.id === threadId
+                    ? { ...t, title: summary.title.trim(), category: summary.category }
+                    : t
+                )
+              );
+            })
+            .catch(() => {
+              // Abaikan error ringkas judul
+            });
+        }
+      } catch (err) {
+        if (controller.signal.aborted) {
+          if (!finalReply.trim()) {
+            persistThreads((prev) =>
+              prev.map((t) =>
+                t.id !== threadId
+                  ? t
+                  : { ...t, messages: t.messages.filter((m) => m.id !== assistantId) }
+              )
+            );
+          }
+          return;
+        }
+        if (!finalReply.trim()) {
+          persistThreads((prev) =>
+            prev.map((t) =>
+              t.id !== threadId
+                ? t
+                : { ...t, messages: t.messages.filter((m) => m.id !== assistantId) }
+            )
+          );
+        }
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Gagal menghubungi server proxy (/api/chat). Pastikan server berjalan."
+        );
+      } finally {
+        if (abortRef.current === controller) {
+          abortRef.current = null;
+        }
+        setIsLoading(false);
+        setToolStatus(null);
+      }
+    },
+    [actions, persistThreads, profile, settings, showToast]
+  );
+
   const send = useCallback(
-    async (text: string) => {
-      const content = text.trim();
-      if (!content || isLoading) return;
+    async (
+      text: string,
+      attachments?: MessageAttachment[],
+      opts?: { webSearch?: boolean }
+    ) => {
+      const rawContent = text.trim();
+      const hasAttachments = Boolean(attachments && attachments.length > 0);
+      if ((!rawContent && !hasAttachments) || isLoading) return;
+
+      // Tangani slash commands langsung untuk Notes & Tasks
+      if (rawContent.startsWith("/note ")) {
+        const body = rawContent.slice(6).trim();
+        if (body && actions?.onAddNote) {
+          const [title, ...rest] = body.split("|");
+          if (rest.length > 0) {
+            actions.onAddNote(title.trim(), rest.join("|").trim());
+          } else {
+            actions.onAddNote(body.slice(0, 38), body);
+          }
+          showToast("Catatan berhasil disimpan ke Notes & Tasks.");
+          return;
+        }
+      }
+
+      if (rawContent.startsWith("/task ")) {
+        const taskText = rawContent.slice(6).trim();
+        if (taskText && actions?.onAddTask) {
+          actions.onAddTask(taskText);
+          showToast(`Tugas ditambahkan: "${taskText}"`);
+          return;
+        }
+      }
+
+      // Tangani slash command /web <query> dan preset prompt
+      let content = rawContent;
+      let useWebSearch = Boolean(opts?.webSearch);
+      let explicitQuery: string | undefined;
+
+      if (rawContent.startsWith("/web ")) {
+        useWebSearch = true;
+        explicitQuery = rawContent.slice(5).trim();
+        content = explicitQuery;
+      } else if (rawContent.startsWith("/ringkas ")) {
+        content = `Ringkas teks berikut menjadi poin-poin utama yang padat dan jelas:\n\n${rawContent.slice(9).trim()}`;
+      } else if (rawContent.startsWith("/kode ")) {
+        content = `Bantu review atau tuliskan kode yang bersih, efisien, dan terstruktur untuk kebutuhan ini:\n\n${rawContent.slice(6).trim()}`;
+      } else if (rawContent.startsWith("/translate ")) {
+        content = `Terjemahkan teks berikut secara natural (jika Inggris ke Indonesia, jika Indonesia ke Inggris):\n\n${rawContent.slice(11).trim()}`;
+      }
 
       let targetThread = activeThread;
       if (!targetThread) {
@@ -302,118 +782,98 @@ export function useChat(settings: AssistantSettings, profile?: UserProfileData) 
         role: "user",
         content,
         createdAt: Date.now(),
+        ...(hasAttachments ? { attachments } : {}),
       };
 
-      const threadId = targetThread.id;
-      const currentTitle = targetThread.title;
       const nextMessages = [...targetThread.messages, userMsg];
-
       persistThreads((prev) =>
         prev.map((t) =>
-          t.id === threadId
+          t.id === targetThread.id
             ? { ...t, updatedAt: Date.now(), messages: nextMessages }
             : t
         )
       );
 
-      setIsLoading(true);
-      setError(null);
-
-      try {
-        const res = await sendChatMessage(
-          {
-            provider: settings.activeProvider,
-            messages: nextMessages.map(({ role, content: c }) => ({ role, content: c })),
-            model: settings.model,
-            systemPrompt: composeSystemPrompt(settings, profile),
-            temperature: settings.temperature,
-            maxTokens: settings.maxTokens,
-          },
-          settings.proxyBaseUrl
-        );
-
-        const assistantMsg: ChatMessage = {
-          id: crypto.randomUUID(),
-          role: "assistant",
-          content: res.reply,
-          createdAt: Date.now(),
-        };
-
-        const conversationAfterReply = [...nextMessages, assistantMsg];
-
-        persistThreads((prev) =>
-          prev.map((t) =>
-            t.id === threadId
-              ? { ...t, updatedAt: Date.now(), messages: conversationAfterReply }
-              : t
-          )
-        );
-
-        // Ringkas konteks obrolan (user + AI) menjadi judul & kategori history
-        const shouldRefreshContext =
-          currentTitle === "New Chat" ||
-          currentTitle === "Diskusi Baru" ||
-          conversationAfterReply.length === 2 ||
-          conversationAfterReply.length === 4 ||
-          conversationAfterReply.length === 6;
-
-        if (shouldRefreshContext) {
-          void generateChatTitle(
-            {
-              provider: settings.activeProvider,
-              model: settings.model,
-              messages: conversationAfterReply.map(({ role, content: c }) => ({
-                role,
-                content: c,
-              })),
-            },
-            settings.proxyBaseUrl
-          )
-            .then((summary) => {
-              if (!summary.title?.trim()) return;
-              persistThreads((prev) =>
-                prev.map((t) =>
-                  t.id === threadId
-                    ? { ...t, title: summary.title.trim(), category: summary.category }
-                    : t
-                )
-              );
-            })
-            .catch(() => {
-              // Abaikan jika gagal meringkas judul agar chat tetap mulus
-            });
-        }
-      } catch (err) {
-        setError(
-          err instanceof Error
-            ? err.message
-            : "Gagal menghubungi server proxy (/api/chat). Pastikan server berjalan."
-        );
-      } finally {
-        setIsLoading(false);
-      }
+      await runCompletion(targetThread.id, targetThread.title, nextMessages, {
+        webSearch: useWebSearch,
+        searchQuery: explicitQuery,
+      });
     },
-    [
-      activeThread,
-      isLoading,
-      persistThreads,
-      profile,
-      settings,
-    ]
+    [actions, activeThread, isLoading, persistThreads, runCompletion, showToast]
+  );
+
+  const regenerate = useCallback(
+    async (assistantMessageId: string) => {
+      if (!activeThread || isLoading) return;
+      const idx = activeThread.messages.findIndex((m) => m.id === assistantMessageId);
+      if (idx <= 0) return;
+
+      const truncated = activeThread.messages.slice(0, idx);
+      persistThreads((prev) =>
+        prev.map((t) =>
+          t.id === activeThread.id
+            ? { ...t, updatedAt: Date.now(), messages: truncated }
+            : t
+        )
+      );
+
+      await runCompletion(activeThread.id, activeThread.title, truncated);
+    },
+    [activeThread, isLoading, persistThreads, runCompletion]
+  );
+
+  const editAndResend = useCallback(
+    async (userMessageId: string, newContent: string) => {
+      const trimmed = newContent.trim();
+      if (!activeThread || !trimmed || isLoading) return;
+      const idx = activeThread.messages.findIndex((m) => m.id === userMessageId);
+      if (idx < 0) return;
+
+      const updatedMsg: ChatMessage = {
+        ...activeThread.messages[idx],
+        content: trimmed,
+        createdAt: Date.now(),
+      };
+      const truncated = [...activeThread.messages.slice(0, idx), updatedMsg];
+
+      persistThreads((prev) =>
+        prev.map((t) =>
+          t.id === activeThread.id
+            ? { ...t, updatedAt: Date.now(), messages: truncated }
+            : t
+        )
+      );
+
+      await runCompletion(activeThread.id, activeThread.title, truncated, {
+        forceTitleRefresh: idx === 0,
+      });
+    },
+    [activeThread, isLoading, persistThreads, runCompletion]
   );
 
   return {
     threads: filteredThreads,
+    allThreads: threads,
     activeThread,
     searchQuery,
     setSearchQuery,
     isLoading,
+    toolStatus,
+    actionToast,
+    memorySuggestion,
+    dismissMemorySuggestion: () => setMemorySuggestion(null),
     error,
     send,
+    stop,
+    regenerate,
+    editAndResend,
     createNewChat,
     selectThread,
+    pinThread,
+    renameThread,
     deleteThread,
     clearAllThreads,
+    importThreads,
     toggleFeedback,
     toggleBookmark,
   };

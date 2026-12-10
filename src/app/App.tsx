@@ -1,16 +1,22 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CosmicBackground } from "@/components/layout/CosmicBackground";
 import { FloatingNav } from "@/components/layout/FloatingNav";
 import { WorkspaceHeader } from "@/components/layout/WorkspaceHeader";
+import { CommandPalette } from "@/components/ui/CommandPalette";
 import { ChatPage } from "@/features/chat/ChatPage";
 import { useChat } from "@/features/chat/hooks/useChat";
 import { HomePage } from "@/features/home/HomePage";
 import { SettingsPage } from "@/features/settings/SettingsPage";
 import { UserPage } from "@/features/user/UserPage";
+import {
+  fetchProvidersFromServer,
+  setActiveProviderOnServer,
+} from "@/services/ai/client";
+import { useNotesStore } from "@/store/notesStore";
 import { useSettingsStore } from "@/store/settingsStore";
 import { useUserStore } from "@/store/userStore";
 import type { NavTab } from "@/types/navigation";
-import type { AccentTheme, AssistantSettings } from "@/types/settings";
+import type { AccentTheme, AssistantSettings, ProviderId } from "@/types/settings";
 import type { IdleTimeoutOption, UserProfileData } from "@/types/user";
 
 const IDLE_MS: Record<IdleTimeoutOption, number> = {
@@ -24,8 +30,13 @@ const THEME_CYCLE: AccentTheme[] = ["default", "dark", "light"];
 
 export function App() {
   const [activeTab, setActiveTab] = useState<NavTab>("home");
+  const [displayedTab, setDisplayedTab] = useState<NavTab>("home");
+  const [exitingToHome, setExitingToHome] = useState(false);
+  const exitTimerRef = useRef<number | null>(null);
   const [historyOpen, setHistoryOpen] = useState(true);
   const [mobileHistoryOpen, setMobileHistoryOpen] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const [settingsSidebarOpen, setSettingsSidebarOpen] = useState(true);
   const [userSidebarOpen, setUserSidebarOpen] = useState(true);
   const [isLocked, setIsLocked] = useState(false);
@@ -36,6 +47,7 @@ export function App() {
     syncServerProviders,
     toggleFavoriteModel,
     addCustomModel,
+    setDiscoveredModels,
     resetSettings,
   } = useSettingsStore();
 
@@ -47,7 +59,79 @@ export function App() {
     resetProfile,
   } = useUserStore();
 
-  const chat = useChat(settings, profile);
+  const notesStore = useNotesStore();
+  const chatActions = useMemo(
+    () => ({
+      onAddNote: notesStore.addNote,
+      onAddTask: notesStore.addTask,
+    }),
+    [notesStore.addNote, notesStore.addTask]
+  );
+
+  const chat = useChat(settings, profile, chatActions);
+
+  const navigateTo = useCallback(
+    (nextTab: NavTab) => {
+      if (exitTimerRef.current !== null) {
+        window.clearTimeout(exitTimerRef.current);
+        exitTimerRef.current = null;
+      }
+
+      setMobileHistoryOpen(false);
+      setNotesOpen(false);
+      setActiveTab(nextTab);
+
+      // Saat keluar dari halaman workspace menuju Home, jalankan animasi collapse dulu
+      if (nextTab === "home" && displayedTab !== "home" && !settings.reduceMotion) {
+        setExitingToHome(true);
+        exitTimerRef.current = window.setTimeout(() => {
+          setDisplayedTab("home");
+          setExitingToHome(false);
+          exitTimerRef.current = null;
+        }, 340);
+        return;
+      }
+
+      setExitingToHome(false);
+      setDisplayedTab(nextTab);
+    },
+    [displayedTab, settings.reduceMotion]
+  );
+
+  useEffect(() => {
+    return () => {
+      if (exitTimerRef.current !== null) {
+        window.clearTimeout(exitTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Sinkronkan status provider (API key tersimpan & activeProvider) dari backend saat app dimuat
+  useEffect(() => {
+    void fetchProvidersFromServer(settings.proxyBaseUrl)
+      .then((data) => {
+        syncServerProviders(data.activeProvider, data.providers);
+      })
+      .catch(() => {
+        // Proxy mungkin belum dijalankan
+      });
+  }, [settings.proxyBaseUrl, syncServerProviders]);
+
+  // Global keyboard shortcuts: Ctrl+K (Command Palette) & Ctrl+Shift+N (New Chat)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((v) => !v);
+      } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "n") {
+        e.preventDefault();
+        navigateTo("chat");
+        chat.createNewChat();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [chat, navigateTo]);
 
   // Idle lock otomatis sesuai User -> Account & Security
   useEffect(() => {
@@ -68,6 +152,17 @@ export function App() {
     };
   }, [profile.idleLock, isLocked]);
 
+  const handleSelectModel = (model: string, providerId: ProviderId) => {
+    updateSettings({ model, activeProvider: providerId });
+    if (providerId !== settings.activeProvider) {
+      void setActiveProviderOnServer(providerId, settings.proxyBaseUrl)
+        .then((data) => syncServerProviders(data.activeProvider, data.providers))
+        .catch(() => {
+          // Abaikan jika server sedang offline
+        });
+    }
+  };
+
   // Sinkronkan nama user antara Settings & User Profile
   const handleUpdateSettings = (patch: Partial<AssistantSettings>) => {
     updateSettings(patch);
@@ -87,7 +182,7 @@ export function App() {
     if (activeTab === "chat") {
       chat.createNewChat();
     } else {
-      setActiveTab("chat");
+      navigateTo("chat");
     }
   };
 
@@ -123,88 +218,118 @@ export function App() {
   };
 
   const displayName = profile.displayName || settings.userName || "user";
-  const isHome = activeTab === "home";
+  const isDisplayedHome = displayedTab === "home";
 
   return (
     <main
-      data-theme={isHome ? "default" : settings.accentTheme}
+      data-theme={isDisplayedHome ? "default" : settings.accentTheme}
       data-reduce-motion={settings.reduceMotion ? "true" : "false"}
-      className={`nx-root font-sans text-white antialiased ${isHome ? "" : "nx-workspace"}`}
+      className={`nx-root font-sans text-white antialiased ${
+        isDisplayedHome ? "" : "nx-workspace"
+      } ${exitingToHome ? "nx-workspace-exiting" : ""}`}
     >
-      {isHome ? (
-        <CosmicBackground />
+      {isDisplayedHome ? (
+        <CosmicBackground
+          lagMode={settings.reduceMotion ? "ultra" : settings.homeReduceLag}
+        />
       ) : (
         <div
           aria-hidden
-          className="absolute inset-0 transition-colors duration-300"
+          className="absolute inset-0 transition-opacity duration-300"
           style={{
             backgroundColor: "var(--nx-bg)",
             backgroundImage: "var(--nx-bg-glow)",
+            opacity: exitingToHome ? 0 : 1,
           }}
         />
       )}
 
-      {!isHome && (
+      {!isDisplayedHome && (
         <WorkspaceHeader
-          activeTab={activeTab}
-          modelName={settings.model}
-          theme={settings.accentTheme}
+          activeTab={displayedTab}
+          settings={settings}
+          onSelectModel={handleSelectModel}
+          onOpenSettings={() => navigateTo("settings")}
           onCycleTheme={handleCycleTheme}
-          onGoHome={() => setActiveTab("home")}
+          onGoHome={() => navigateTo("home")}
           onNewChat={handleHeaderAction}
         />
       )}
 
-      {isHome && <HomePage userName={displayName} />}
+      {isDisplayedHome && <HomePage userName={displayName} />}
 
-      {activeTab === "chat" && (
+      {displayedTab === "chat" && (
         <ChatPage
           userName={displayName}
           settings={settings}
           profile={profile}
           historyOpen={historyOpen}
           mobileHistoryOpen={mobileHistoryOpen}
+          notesOpen={notesOpen}
+          notes={notesStore.notes}
+          tasks={notesStore.tasks}
           onToggleHistory={handleToggleChatHistory}
           onCloseMobileHistory={() => setMobileHistoryOpen(false)}
-          onCloseChat={() => setActiveTab("home")}
+          onToggleNotes={() => setNotesOpen((v) => !v)}
+          onAddNote={notesStore.addNote}
+          onDeleteNote={notesStore.deleteNote}
+          onAddTask={notesStore.addTask}
+          onToggleTask={notesStore.toggleTask}
+          onDeleteTask={notesStore.deleteTask}
+          onCloseChat={() => navigateTo("home")}
           threads={chat.threads}
           activeThread={chat.activeThread}
           searchQuery={chat.searchQuery}
           onSearchChange={chat.setSearchQuery}
           isLoading={chat.isLoading}
+          toolStatus={chat.toolStatus}
+          actionToast={chat.actionToast}
+          memorySuggestion={chat.memorySuggestion}
+          onAcceptMemory={(fact) => {
+            addPersonalFact(fact);
+            chat.dismissMemorySuggestion();
+          }}
+          onDismissMemory={chat.dismissMemorySuggestion}
           error={chat.error}
           onSend={chat.send}
+          onStop={chat.stop}
+          onRegenerate={chat.regenerate}
+          onEditResend={chat.editAndResend}
           onSelectThread={chat.selectThread}
+          onPinThread={chat.pinThread}
+          onRenameThread={chat.renameThread}
           onDeleteThread={chat.deleteThread}
           onFeedback={chat.toggleFeedback}
           onBookmark={chat.toggleBookmark}
         />
       )}
 
-      {activeTab === "settings" && (
+      {displayedTab === "settings" && (
         <SettingsPage
           settings={settings}
-          threads={chat.threads}
+          threads={chat.allThreads}
           sidebarOpen={settingsSidebarOpen}
           onToggleSidebar={() => setSettingsSidebarOpen((v) => !v)}
-          onCloseSettings={() => setActiveTab("home")}
+          onCloseSettings={() => navigateTo("home")}
           onUpdateSettings={handleUpdateSettings}
           onSyncServerProviders={syncServerProviders}
           onToggleFavoriteModel={toggleFavoriteModel}
           onAddCustomModel={addCustomModel}
+          onSetDiscoveredModels={setDiscoveredModels}
+          onImportHistory={chat.importThreads}
           onClearHistory={chat.clearAllThreads}
           onResetSettings={resetSettings}
         />
       )}
 
-      {activeTab === "user" && (
+      {displayedTab === "user" && (
         <UserPage
           profile={profile}
           settings={settings}
-          threads={chat.threads}
+          threads={chat.allThreads}
           sidebarOpen={userSidebarOpen}
           onToggleSidebar={() => setUserSidebarOpen((v) => !v)}
-          onCloseUser={() => setActiveTab("home")}
+          onCloseUser={() => navigateTo("home")}
           onUpdateProfile={handleUpdateProfile}
           onAddFact={addPersonalFact}
           onRemoveFact={removePersonalFact}
@@ -214,14 +339,23 @@ export function App() {
 
       <FloatingNav
         activeTab={activeTab}
-        onNavigate={(tab) => {
-          setMobileHistoryOpen(false);
-          setActiveTab(tab);
-        }}
+        theme={settings.accentTheme}
+        onNavigate={navigateTo}
         userName={displayName}
         avatarStyle={profile.avatarStyle}
         sidebarOpen={sidebarOpen}
         onToggleSidebar={handleToggleSidebar}
+      />
+
+      <CommandPalette
+        open={paletteOpen}
+        threads={chat.allThreads}
+        onClose={() => setPaletteOpen(false)}
+        onNavigate={navigateTo}
+        onNewChat={chat.createNewChat}
+        onSelectThread={chat.selectThread}
+        onOpenNotes={() => setNotesOpen(true)}
+        onCycleTheme={handleCycleTheme}
       />
 
       {/* Overlay kunci sesi otomatis (Idle Lock) */}

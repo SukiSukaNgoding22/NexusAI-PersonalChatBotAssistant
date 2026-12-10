@@ -4,7 +4,7 @@ interface HomePageProps {
 
 export function HomePage({ userName }: HomePageProps) {
   return (
-    <section className="relative z-10 flex h-full max-w-[44rem] flex-col px-7 py-8 sm:px-12 sm:py-12 lg:px-20 lg:py-16">
+    <section className="pointer-events-none relative z-10 flex h-full max-w-[44rem] flex-col px-7 py-8 sm:px-12 sm:py-12 lg:px-20 lg:py-16">
       <header className="nx-rise" style={{ animationDelay: ".5s" }}>
         <p className="flex items-center gap-2.5 text-xs font-medium tracking-[0.3em] text-violet-300/90">
           <span className="h-1.5 w-1.5 rounded-full bg-violet-400 shadow-[0_0_12px_3px_rgba(167,139,250,.8)]" />

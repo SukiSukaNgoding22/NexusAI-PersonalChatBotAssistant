@@ -1,0 +1,221 @@
+import { Router } from "express";
+
+export const toolsRouter = Router();
+
+function isBlockedHost(hostname: string): boolean {
+  const h = hostname.toLowerCase();
+  if (
+    h === "localhost" ||
+    h === "::1" ||
+    h.endsWith(".local") ||
+    h.endsWith(".internal") ||
+    /^127\./.test(h) ||
+    /^10\./.test(h) ||
+    /^192\.168\./.test(h) ||
+    /^169\.254\./.test(h) ||
+    /^172\.(1[6-9]|2\d|3[0-1])\./.test(h) ||
+    h === "0.0.0.0"
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function stripHtml(html: string): { title: string; text: string } {
+  const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+  const title = (titleMatch?.[1] ?? "")
+    .replace(/\s+/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .trim();
+
+  const text = html
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<noscript[\s\S]*?<\/noscript>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  return { title, text };
+}
+
+// Ambil dan ringkas isi halaman web publik (aman dari SSRF ke jaringan lokal)
+toolsRouter.post("/fetch-url", async (req, res) => {
+  const { url } = req.body as { url?: string };
+  if (!url || typeof url !== "string") {
+    res.status(400).json({ error: "Field 'url' wajib diisi." });
+    return;
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(url.trim());
+  } catch {
+    res.status(400).json({ error: "Format URL tidak valid." });
+    return;
+  }
+
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    res.status(400).json({ error: "Hanya URL http:// atau https:// yang didukung." });
+    return;
+  }
+  if (isBlockedHost(parsed.hostname)) {
+    res.status(403).json({ error: "Akses ke alamat jaringan lokal diblokir demi keamanan." });
+    return;
+  }
+
+  try {
+    const response = await fetch(parsed.toString(), {
+      headers: {
+        "User-Agent": "NexusAI-Assistant/2.0 (+https://localhost)",
+        Accept: "text/html,text/plain,application/json;q=0.9,*/*;q=0.5",
+      },
+      signal: AbortSignal.timeout(12_000),
+    });
+
+    if (!response.ok) {
+      res.status(502).json({ error: `Gagal memuat halaman (${response.status}).` });
+      return;
+    }
+
+    const contentType = response.headers.get("content-type") ?? "";
+    const raw = await response.text();
+
+    if (contentType.includes("text/html")) {
+      const { title, text } = stripHtml(raw);
+      res.json({
+        url: parsed.toString(),
+        title: title || parsed.hostname,
+        excerpt: text.slice(0, 4500),
+      });
+      return;
+    }
+
+    res.json({
+      url: parsed.toString(),
+      title: parsed.hostname,
+      excerpt: raw.slice(0, 4500),
+    });
+  } catch (err) {
+    res.status(502).json({
+      error: err instanceof Error ? err.message : "Gagal mengambil konten URL.",
+    });
+  }
+});
+
+export interface WebSearchResult {
+  title: string;
+  url: string;
+  snippet: string;
+}
+
+// Pencarian web ringan tanpa perlu API key tambahan (DuckDuckGo HTML + Instant Answer fallback)
+toolsRouter.post("/web-search", async (req, res) => {
+  const { query } = req.body as { query?: string };
+  const q = typeof query === "string" ? query.trim() : "";
+  if (!q) {
+    res.status(400).json({ error: "Field 'query' wajib diisi." });
+    return;
+  }
+
+  const results: WebSearchResult[] = [];
+
+  try {
+    const htmlRes = await fetch(
+      `https://html.duckduckgo.com/html/?q=${encodeURIComponent(q)}`,
+      {
+        headers: {
+          "User-Agent": "Mozilla/5.0 (compatible; NexusAI/2.0)",
+          Accept: "text/html",
+        },
+        signal: AbortSignal.timeout(10_000),
+      }
+    );
+
+    if (htmlRes.ok) {
+      const html = await htmlRes.text();
+      const linkRegex =
+        /<a[^>]*class="[^"]*result__a[^"]*"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
+      const snippetRegex =
+        /<a[^>]*class="[^"]*result__snippet[^"]*"[^>]*>([\s\S]*?)<\/a>|<div[^>]*class="[^"]*result__snippet[^"]*"[^>]*>([\s\S]*?)<\/div>/gi;
+
+      const links: { url: string; title: string }[] = [];
+      let m: RegExpExecArray | null;
+      while ((m = linkRegex.exec(html)) !== null && links.length < 6) {
+        let href = m[1];
+        const uddg = href.match(/uddg=([^&]+)/);
+        if (uddg) {
+          try {
+            href = decodeURIComponent(uddg[1]);
+          } catch {
+            // Biarkan href asli
+          }
+        }
+        const title = stripHtml(m[2]).text;
+        if (title && href.startsWith("http")) {
+          links.push({ url: href, title });
+        }
+      }
+
+      const snippets: string[] = [];
+      while ((m = snippetRegex.exec(html)) !== null && snippets.length < 6) {
+        snippets.push(stripHtml(m[1] || m[2] || "").text);
+      }
+
+      for (let i = 0; i < links.length; i++) {
+        results.push({
+          title: links[i].title,
+          url: links[i].url,
+          snippet: snippets[i] ?? "",
+        });
+      }
+    }
+  } catch {
+    // Lanjut ke fallback Instant Answer
+  }
+
+  if (results.length === 0) {
+    try {
+      const ddgRes = await fetch(
+        `https://api.duckduckgo.com/?q=${encodeURIComponent(q)}&format=json&no_html=1&skip_disambig=1`,
+        { signal: AbortSignal.timeout(8_000) }
+      );
+      if (ddgRes.ok) {
+        const data = (await ddgRes.json()) as {
+          Heading?: string;
+          AbstractText?: string;
+          AbstractURL?: string;
+          RelatedTopics?: Array<{ Text?: string; FirstURL?: string }>;
+        };
+        if (data.AbstractText && data.AbstractURL) {
+          results.push({
+            title: data.Heading || q,
+            url: data.AbstractURL,
+            snippet: data.AbstractText,
+          });
+        }
+        for (const topic of data.RelatedTopics ?? []) {
+          if (topic.Text && topic.FirstURL && results.length < 5) {
+            results.push({
+              title: topic.Text.split(" - ")[0]?.slice(0, 80) || q,
+              url: topic.FirstURL,
+              snippet: topic.Text,
+            });
+          }
+        }
+      }
+    } catch {
+      // Abaikan jika offline
+    }
+  }
+
+  res.json({ query: q, results });
+});

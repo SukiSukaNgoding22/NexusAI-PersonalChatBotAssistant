@@ -1,88 +1,137 @@
 import type { CSSProperties, ReactNode } from "react";
 import { AVATAR_GRADIENTS } from "@/features/user/components/UserSidebar";
 import type { NavTab } from "@/types/navigation";
+import type { AccentTheme } from "@/types/settings";
 import type { AvatarStyleId } from "@/types/user";
 
 type PrimaryPillTab = Exclude<NavTab, "user">;
 
-const NAV_ITEMS: { id: PrimaryPillTab; label: string; icon: ReactNode }[] = [
-  {
-    id: "home",
-    label: "Home",
-    icon: (
-      <svg
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        className="h-5 w-5"
-      >
-        <path d="M3 10.5 12 3l9 7.5V20a1.5 1.5 0 0 1-1.5 1.5H15v-6a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v6H4.5A1.5 1.5 0 0 1 3 20v-9.5Z" />
-      </svg>
-    ),
-  },
-  {
-    id: "chat",
-    label: "Chat",
-    icon: (
-      <svg
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        className="h-5 w-5"
-      >
-        <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />
-        <path d="M8 12h.01" />
-        <path d="M12 12h.01" />
-        <path d="M16 12h.01" />
-      </svg>
-    ),
-  },
-  {
-    id: "settings",
-    label: "Settings",
-    icon: (
-      <svg
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        className="h-5 w-5"
-      >
-        <circle cx="12" cy="12" r="3" />
-        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
-      </svg>
-    ),
-  },
+const ICONS: Record<PrimaryPillTab, ReactNode> = {
+  chat: (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-5 w-5"
+    >
+      <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />
+      <path d="M8 12h.01" />
+      <path d="M12 12h.01" />
+      <path d="M16 12h.01" />
+    </svg>
+  ),
+  home: (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-5 w-5"
+    >
+      <path d="M3 10.5 12 3l9 7.5V20a1.5 1.5 0 0 1-1.5 1.5H15v-6a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v6H4.5A1.5 1.5 0 0 1 3 20v-9.5Z" />
+    </svg>
+  ),
+  settings: (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-5 w-5"
+    >
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+    </svg>
+  ),
+};
+
+const HORIZONTAL_ITEMS: { id: PrimaryPillTab; label: string; offsetX: number; width: number }[] = [
+  { id: "chat", label: "Chat", offsetX: -60, width: 48 },
+  { id: "home", label: "Home", offsetX: 0, width: 56 },
+  { id: "settings", label: "Settings", offsetX: 60, width: 48 },
 ];
 
-const HORIZONTAL_SLOTS: Record<PrimaryPillTab, { x: number; y: number; w: number }> = {
-  chat: { x: 8, y: 8, w: 48 },
-  home: { x: 64, y: 8, w: 56 },
-  settings: { x: 128, y: 8, w: 48 },
+const VERTICAL_ITEMS: { id: PrimaryPillTab; label: string; offsetY: number }[] = [
+  { id: "home", label: "Home", offsetY: -60 },
+  { id: "chat", label: "Chat", offsetY: 0 },
+  { id: "settings", label: "Settings", offsetY: 60 },
+];
+
+const OPEN_EASE = "cubic-bezier(0.16, 1, 0.3, 1)";
+const CLOSE_EASE = "cubic-bezier(0.4, 0, 0.2, 1)";
+
+const THEME_STYLES: Record<
+  AccentTheme,
+  {
+    shell: string;
+    activeBtn: string;
+    inactiveBtn: string;
+    activeDot: string;
+    tooltip: string;
+    sidebarBtnActive: string;
+    sidebarBtnIdle: string;
+    avatarRingActive: string;
+    avatarRingIdle: string;
+  }
+> = {
+  default: {
+    shell:
+      "border-violet-200/[0.12] bg-[#100d1a]/88 shadow-[0_16px_44px_-10px_rgba(0,0,0,0.85),0_0_32px_-12px_rgba(167,139,250,0.45)] before:via-violet-300/45",
+    activeBtn:
+      "nx-keep-white border-violet-300/50 bg-gradient-to-b from-violet-500/40 to-fuchsia-500/25 text-white shadow-[0_0_24px_-4px_rgba(167,139,250,0.85)]",
+    inactiveBtn:
+      "border-transparent text-white/60 hover:border-white/10 hover:bg-white/10 hover:text-white",
+    activeDot: "bg-violet-200 shadow-[0_0_8px_2px_rgba(196,181,253,0.9)]",
+    tooltip: "border-violet-200/15 bg-[#100d1a]/95 text-violet-100",
+    sidebarBtnActive: "bg-violet-500/25 text-violet-200",
+    sidebarBtnIdle: "text-white/55 hover:bg-white/10 hover:text-white",
+    avatarRingActive:
+      "ring-2 ring-violet-300 ring-offset-2 ring-offset-[#100d1a] shadow-[0_0_24px_-2px_rgba(167,139,250,0.95)]",
+    avatarRingIdle:
+      "ring-2 ring-violet-300/25 shadow-[0_0_18px_-4px_rgba(167,139,250,0.7)]",
+  },
+  dark: {
+    shell:
+      "border-white/[0.12] bg-[#121216]/94 shadow-[0_16px_44px_-10px_rgba(0,0,0,0.92)] before:via-white/25",
+    activeBtn:
+      "nx-keep-white border-zinc-300/35 bg-gradient-to-b from-zinc-600/80 to-zinc-700/80 text-white shadow-[0_0_18px_-6px_rgba(255,255,255,0.35)]",
+    inactiveBtn:
+      "border-transparent text-zinc-400 hover:border-white/10 hover:bg-white/10 hover:text-white",
+    activeDot: "bg-zinc-200 shadow-[0_0_6px_1px_rgba(255,255,255,0.7)]",
+    tooltip: "border-white/12 bg-[#18181c]/95 text-zinc-100",
+    sidebarBtnActive: "bg-white/12 text-white",
+    sidebarBtnIdle: "text-zinc-400 hover:bg-white/10 hover:text-white",
+    avatarRingActive:
+      "ring-2 ring-zinc-200 ring-offset-2 ring-offset-[#121216] shadow-[0_0_18px_-4px_rgba(255,255,255,0.5)]",
+    avatarRingIdle: "ring-2 ring-white/15",
+  },
+  light: {
+    shell:
+      "border-slate-900/[0.12] bg-white/92 shadow-[0_16px_40px_-12px_rgba(15,23,42,0.22)] before:via-violet-400/40",
+    activeBtn:
+      "nx-keep-white border-violet-500/30 bg-gradient-to-r from-violet-600 via-purple-600 to-fuchsia-500 text-white shadow-[0_6px_20px_-6px_rgba(124,58,237,0.7)]",
+    inactiveBtn:
+      "border-transparent text-slate-600 hover:border-slate-900/10 hover:bg-slate-900/[0.06] hover:text-slate-900",
+    activeDot: "bg-white/95 shadow-[0_0_6px_1px_rgba(255,255,255,0.85)]",
+    tooltip: "border-slate-900/10 bg-white/95 text-slate-800 shadow-lg",
+    sidebarBtnActive: "bg-violet-500/15 text-violet-700",
+    sidebarBtnIdle: "text-slate-600 hover:bg-slate-900/[0.06] hover:text-slate-900",
+    avatarRingActive:
+      "ring-2 ring-violet-600 ring-offset-2 ring-offset-white shadow-[0_0_18px_-4px_rgba(124,58,237,0.6)]",
+    avatarRingIdle: "ring-2 ring-violet-500/25",
+  },
 };
-
-const VERTICAL_SLOTS: Record<PrimaryPillTab, { x: number; y: number; w: number }> = {
-  home: { x: 8, y: 8, w: 48 },
-  chat: { x: 8, y: 68, w: 48 },
-  settings: { x: 8, y: 128, w: 48 },
-};
-
-const MORPH_TRANSITION =
-  "left 560ms cubic-bezier(0.22, 1, 0.36, 1), top 560ms cubic-bezier(0.22, 1, 0.36, 1), width 560ms cubic-bezier(0.22, 1, 0.36, 1), height 560ms cubic-bezier(0.22, 1, 0.36, 1), transform 560ms cubic-bezier(0.22, 1, 0.36, 1), background-color 350ms ease, border-color 350ms ease, box-shadow 350ms ease";
-
-const ITEM_TRANSITION =
-  "transform 560ms cubic-bezier(0.22, 1, 0.36, 1), width 560ms cubic-bezier(0.22, 1, 0.36, 1), background-color 300ms ease, border-color 300ms ease, color 300ms ease, box-shadow 300ms ease";
 
 interface FloatingNavProps {
   activeTab: NavTab;
+  theme: AccentTheme;
   onNavigate: (tab: NavTab) => void;
   userName: string;
   avatarStyle?: AvatarStyleId;
@@ -92,144 +141,233 @@ interface FloatingNavProps {
 
 export function FloatingNav({
   activeTab,
+  theme,
   onNavigate,
   userName,
   avatarStyle = "violet",
   sidebarOpen = true,
   onToggleSidebar,
 }: FloatingNavProps) {
-  const isDockedLeft = activeTab !== "home";
+  const isHome = activeTab === "home";
   const isUserActive = activeTab === "user";
   const initials = (userName.trim().slice(0, 2) || "NX").toUpperCase();
+  const styles = THEME_STYLES[theme];
 
-  const navStyle: CSSProperties = isDockedLeft
-    ? {
-        left: "20px",
-        top: "96px",
-        width: "64px",
-        height: "184px",
-        transform: "translate3d(0, 0, 0)",
-        transition: MORPH_TRANSITION,
-      }
-    : {
-        left: "50%",
-        top: "calc(100% - 58px)",
-        width: "184px",
-        height: "64px",
-        transform: "translate3d(-50%, -50%, 0)",
-        transition: MORPH_TRANSITION,
-      };
+  // 1. Bottom Horizontal Pill — membuka dari tengah ke kiri & kanan, menutup dari kedua sisi ke tengah
+  const bottomShellStyle: CSSProperties = {
+    width: isHome ? "184px" : "48px",
+    height: "64px",
+    opacity: isHome ? 1 : 0,
+    transform: isHome ? "scale(1)" : "scale(0.84)",
+    transition: isHome
+      ? `width 460ms ${OPEN_EASE} 140ms, transform 460ms ${OPEN_EASE} 140ms, opacity 280ms ease-out 140ms, background-color 280ms ease, border-color 280ms ease`
+      : `width 280ms ${CLOSE_EASE} 0ms, transform 280ms ${CLOSE_EASE} 0ms, opacity 210ms ease-in 50ms, background-color 280ms ease, border-color 280ms ease`,
+  };
+
+  // 2. Left Vertical Rail — membuka dari tengah ke atas & bawah, menutup dari atas & bawah ke tengah
+  const leftShellStyle: CSSProperties = {
+    width: "64px",
+    height: !isHome ? "184px" : "48px",
+    opacity: !isHome ? 1 : 0,
+    transform: !isHome ? "scale(1)" : "scale(0.84)",
+    transition: !isHome
+      ? `height 460ms ${OPEN_EASE} 140ms, transform 460ms ${OPEN_EASE} 140ms, opacity 280ms ease-out 140ms, background-color 280ms ease, border-color 280ms ease`
+      : `height 280ms ${CLOSE_EASE} 0ms, transform 280ms ${CLOSE_EASE} 0ms, opacity 210ms ease-in 50ms, background-color 280ms ease, border-color 280ms ease`,
+  };
+
+  // 3. Bottom-Left Utility Capsule — ikut center-out / both-sides-in selaras dengan rail kiri
+  const utilityShellStyle: CSSProperties = {
+    width: "64px",
+    height: !isHome ? "116px" : "44px",
+    opacity: !isHome ? 1 : 0,
+    transform: !isHome ? "scale(1)" : "scale(0.84)",
+    transition: !isHome
+      ? `height 460ms ${OPEN_EASE} 200ms, transform 460ms ${OPEN_EASE} 200ms, opacity 280ms ease-out 200ms, background-color 280ms ease, border-color 280ms ease`
+      : `height 260ms ${CLOSE_EASE} 0ms, transform 260ms ${CLOSE_EASE} 0ms, opacity 190ms ease-in 40ms, background-color 280ms ease, border-color 280ms ease`,
+  };
 
   return (
     <>
-      <nav
-        aria-label="Primary navigation"
-        style={navStyle}
-        className={`fixed z-30 rounded-full border backdrop-blur-2xl before:pointer-events-none before:absolute before:inset-x-4 before:top-0 before:h-px before:bg-gradient-to-r before:from-transparent before:via-violet-300/45 before:to-transparent ${
-          isDockedLeft
-            ? "border-violet-200/[0.09] bg-[#100d1a]/90 shadow-[0_18px_48px_-12px_rgba(0,0,0,0.45),0_0_32px_-14px_rgba(167,139,250,0.35)]"
-            : "border-white/15 bg-black/55 shadow-[0_14px_44px_-8px_rgba(0,0,0,.9),0_0_32px_-12px_rgba(167,139,250,.45)]"
-        }`}
-      >
-        {NAV_ITEMS.map((item) => {
-          const isActive = activeTab === item.id;
-          const slot = isDockedLeft ? VERTICAL_SLOTS[item.id] : HORIZONTAL_SLOTS[item.id];
+      {/* 1. Bottom Horizontal Pill (Home) */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-7 z-30 flex justify-center px-4 sm:bottom-9">
+        <nav
+          aria-label="Home navigation"
+          aria-hidden={!isHome}
+          style={bottomShellStyle}
+          className={`relative rounded-full border backdrop-blur-2xl before:pointer-events-none before:absolute before:inset-x-6 before:top-0 before:h-px before:bg-gradient-to-r before:from-transparent before:to-transparent ${
+            styles.shell
+          } ${isHome ? "pointer-events-auto" : "pointer-events-none"}`}
+        >
+          {HORIZONTAL_ITEMS.map((item) => {
+            const isActive = activeTab === item.id;
+            const itemStyle: CSSProperties = {
+              width: `${item.width}px`,
+              height: "48px",
+              transform: isHome
+                ? `translate3d(calc(-50% + ${item.offsetX}px), 0, 0) scale(1)`
+                : "translate3d(-50%, 0, 0) scale(0.55)",
+              opacity: isHome ? 1 : 0,
+              transition: isHome
+                ? `transform 460ms ${OPEN_EASE} ${item.offsetX === 0 ? 150 : 190}ms, opacity 300ms ease-out ${item.offsetX === 0 ? 150 : 200}ms, background-color 220ms ease, border-color 220ms ease, color 220ms ease`
+                : `transform 260ms ${CLOSE_EASE} 0ms, opacity 180ms ease-in 0ms, background-color 220ms ease, border-color 220ms ease, color 220ms ease`,
+            };
 
-          return (
-            <button
-              key={item.id}
-              type="button"
-              aria-label={item.label}
-              aria-current={isActive ? "page" : undefined}
-              onClick={() => onNavigate(item.id)}
-              style={{
-                width: `${slot.w}px`,
-                height: "48px",
-                transform: `translate3d(${slot.x}px, ${slot.y}px, 0)`,
-                transition: ITEM_TRANSITION,
-              }}
-              className={`group absolute top-0 left-0 flex items-center justify-center rounded-full border focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-300 ${
-                isActive
-                  ? isDockedLeft
-                    ? "nx-keep-white nx-btn-primary border-violet-300/50 text-white"
-                    : "border-violet-300/50 bg-gradient-to-b from-violet-500/35 to-fuchsia-500/20 text-white shadow-[0_0_24px_-4px_rgba(167,139,250,.85)]"
-                  : "border-transparent text-white/60 hover:border-white/10 hover:bg-white/10 hover:text-white"
-              }`}
-            >
-              <span className="transition-transform duration-300 group-hover:scale-110">
-                {item.icon}
-              </span>
-
-              {isActive && !isDockedLeft && (
-                <span className="absolute bottom-1.5 h-1 w-1 rounded-full bg-violet-200 shadow-[0_0_8px_2px_rgba(196,181,253,.9)]" />
-              )}
-
-              <span
-                className={`pointer-events-none absolute whitespace-nowrap rounded-full border border-violet-200/15 bg-[#100d1a]/95 px-2.5 py-1 text-[11px] tracking-wider text-violet-100 opacity-0 backdrop-blur-md transition-all duration-200 group-hover:opacity-100 ${
-                  isDockedLeft
-                    ? "top-1/2 left-[calc(100%+12px)] -translate-y-1/2 group-hover:translate-x-0.5"
-                    : "-top-10 left-1/2 -translate-x-1/2 group-hover:-translate-y-0.5"
+            return (
+              <button
+                key={item.id}
+                type="button"
+                tabIndex={isHome ? 0 : -1}
+                aria-label={item.label}
+                aria-current={isActive ? "page" : undefined}
+                onClick={() => onNavigate(item.id)}
+                style={itemStyle}
+                className={`group absolute top-2 left-1/2 flex items-center justify-center rounded-full border focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-300 ${
+                  isActive ? styles.activeBtn : styles.inactiveBtn
                 }`}
               >
-                {item.label}
-              </span>
-            </button>
-          );
-        })}
-      </nav>
+                <span className="transition-transform duration-200 group-hover:scale-110">
+                  {ICONS[item.id]}
+                </span>
+                {isActive && (
+                  <span
+                    className={`absolute bottom-1.5 h-1 w-1 rounded-full ${styles.activeDot}`}
+                  />
+                )}
+                <span
+                  className={`pointer-events-none absolute -top-10 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] tracking-wider opacity-0 backdrop-blur-md transition-all duration-200 group-hover:-translate-y-0.5 group-hover:opacity-100 ${styles.tooltip}`}
+                >
+                  {item.label}
+                </span>
+              </button>
+            );
+          })}
+        </nav>
+      </div>
 
-      {/* Kapsul utilitas kiri-bawah (avatar → halaman User + toggle sidebar) saat mode workspace */}
-      <div
-        aria-hidden={!isDockedLeft}
-        className={`fixed bottom-5 left-5 z-30 flex w-16 flex-col items-center gap-3 rounded-full border border-violet-200/[0.09] bg-[#100d1a]/90 py-3 backdrop-blur-2xl shadow-[0_18px_48px_-12px_rgba(0,0,0,0.85)] transition-all duration-500 ease-out ${
-          isDockedLeft
-            ? "pointer-events-auto translate-y-0 opacity-100"
-            : "pointer-events-none translate-y-6 opacity-0"
-        }`}
-      >
-        <button
-          type="button"
-          onClick={() => onNavigate("user")}
-          aria-label="User Profile"
-          aria-current={isUserActive ? "page" : undefined}
-          className={`group relative flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br ${AVATAR_GRADIENTS[avatarStyle]} text-xs font-semibold text-slate-950 transition hover:scale-105 ${
-            isUserActive
-              ? "ring-2 ring-violet-300 ring-offset-2 ring-offset-[#100d1a] shadow-[0_0_24px_-2px_rgba(167,139,250,0.95)]"
-              : "ring-2 ring-violet-300/25 shadow-[0_0_18px_-4px_rgba(167,139,250,0.7)]"
+      {/* 2. Left Vertical Rail (Chat / Settings / User) */}
+      <div className="pointer-events-none fixed top-[96px] left-5 z-30 flex h-[184px] w-16 items-center justify-center">
+        <nav
+          aria-label="Workspace navigation"
+          aria-hidden={isHome}
+          style={leftShellStyle}
+          className={`relative rounded-full border backdrop-blur-2xl before:pointer-events-none before:absolute before:inset-x-4 before:top-0 before:h-px before:bg-gradient-to-r before:from-transparent before:to-transparent ${
+            styles.shell
+          } ${!isHome ? "pointer-events-auto" : "pointer-events-none"}`}
+        >
+          {VERTICAL_ITEMS.map((item) => {
+            const isActive = activeTab === item.id;
+            const itemStyle: CSSProperties = {
+              width: "48px",
+              height: "48px",
+              transform: !isHome
+                ? `translate3d(0, calc(-50% + ${item.offsetY}px), 0) scale(1)`
+                : "translate3d(0, -50%, 0) scale(0.55)",
+              opacity: !isHome ? 1 : 0,
+              transition: !isHome
+                ? `transform 460ms ${OPEN_EASE} ${item.offsetY === 0 ? 150 : 190}ms, opacity 300ms ease-out ${item.offsetY === 0 ? 150 : 200}ms, background-color 220ms ease, border-color 220ms ease, color 220ms ease`
+                : `transform 260ms ${CLOSE_EASE} 0ms, opacity 180ms ease-in 0ms, background-color 220ms ease, border-color 220ms ease, color 220ms ease`,
+            };
+
+            return (
+              <button
+                key={item.id}
+                type="button"
+                tabIndex={!isHome ? 0 : -1}
+                aria-label={item.label}
+                aria-current={isActive ? "page" : undefined}
+                onClick={() => onNavigate(item.id)}
+                style={itemStyle}
+                className={`group absolute top-1/2 left-2 flex items-center justify-center rounded-full border focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-300 ${
+                  isActive ? styles.activeBtn : styles.inactiveBtn
+                }`}
+              >
+                <span className="transition-transform duration-200 group-hover:scale-110">
+                  {ICONS[item.id]}
+                </span>
+                <span
+                  className={`pointer-events-none absolute top-1/2 left-[calc(100%+12px)] -translate-y-1/2 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] tracking-wider opacity-0 backdrop-blur-md transition-all duration-200 group-hover:translate-x-0.5 group-hover:opacity-100 ${styles.tooltip}`}
+                >
+                  {item.label}
+                </span>
+              </button>
+            );
+          })}
+        </nav>
+      </div>
+
+      {/* 3. Kapsul utilitas kiri-bawah (avatar -> halaman User + toggle sidebar) */}
+      <div className="pointer-events-none fixed bottom-5 left-5 z-30 flex h-[116px] w-16 items-center justify-center">
+        <div
+          aria-hidden={isHome}
+          style={utilityShellStyle}
+          className={`relative rounded-full border backdrop-blur-2xl ${styles.shell} ${
+            !isHome ? "pointer-events-auto" : "pointer-events-none"
           }`}
         >
-          {initials}
-          <span className="pointer-events-none absolute top-1/2 left-[calc(100%+14px)] -translate-y-1/2 whitespace-nowrap rounded-full border border-violet-200/15 bg-[#100d1a]/95 px-2.5 py-1 text-[11px] font-normal tracking-wider text-violet-100 opacity-0 backdrop-blur-md transition-all duration-200 group-hover:translate-x-0.5 group-hover:opacity-100">
-            User Profile
-          </span>
-        </button>
-
-        {isDockedLeft && onToggleSidebar && (
           <button
             type="button"
-            onClick={onToggleSidebar}
-            aria-label={sidebarOpen ? "Sembunyikan panel kiri" : "Tampilkan panel kiri"}
-            title={sidebarOpen ? "Sembunyikan panel kiri" : "Tampilkan panel kiri"}
-            className={`flex h-10 w-10 items-center justify-center rounded-full transition ${
-              sidebarOpen
-                ? "bg-violet-500/25 text-violet-200"
-                : "text-white/55 hover:bg-white/10 hover:text-white"
+            tabIndex={!isHome ? 0 : -1}
+            onClick={() => onNavigate("user")}
+            aria-label="User Profile"
+            aria-current={isUserActive ? "page" : undefined}
+            style={{
+              transform: !isHome
+                ? "translate3d(-50%, calc(-50% - 26px), 0) scale(1)"
+                : "translate3d(-50%, -50%, 0) scale(0.55)",
+              opacity: !isHome ? 1 : 0,
+              transition: !isHome
+                ? `transform 460ms ${OPEN_EASE} 230ms, opacity 280ms ease-out 230ms`
+                : `transform 240ms ${CLOSE_EASE} 0ms, opacity 170ms ease-in 0ms`,
+            }}
+            className={`group absolute top-1/2 left-1/2 flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br ${
+              AVATAR_GRADIENTS[avatarStyle]
+            } text-xs font-semibold text-slate-950 ${
+              isUserActive ? styles.avatarRingActive : styles.avatarRingIdle
             }`}
           >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.75"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="h-[18px] w-[18px]"
+            {initials}
+            <span
+              className={`pointer-events-none absolute top-1/2 left-[calc(100%+14px)] -translate-y-1/2 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-normal tracking-wider opacity-0 backdrop-blur-md transition-all duration-200 group-hover:translate-x-0.5 group-hover:opacity-100 ${styles.tooltip}`}
             >
-              <rect x="3" y="4" width="18" height="16" rx="3" />
-              <path d="M9 4v16" />
-            </svg>
+              User Profile
+            </span>
           </button>
-        )}
+
+          {onToggleSidebar && (
+            <button
+              type="button"
+              tabIndex={!isHome ? 0 : -1}
+              onClick={onToggleSidebar}
+              aria-label={sidebarOpen ? "Sembunyikan panel kiri" : "Tampilkan panel kiri"}
+              title={sidebarOpen ? "Sembunyikan panel kiri" : "Tampilkan panel kiri"}
+              style={{
+                transform: !isHome
+                  ? "translate3d(-50%, calc(-50% + 26px), 0) scale(1)"
+                  : "translate3d(-50%, -50%, 0) scale(0.55)",
+                opacity: !isHome ? 1 : 0,
+                transition: !isHome
+                  ? `transform 460ms ${OPEN_EASE} 230ms, opacity 280ms ease-out 230ms, background-color 200ms ease, color 200ms ease`
+                  : `transform 240ms ${CLOSE_EASE} 0ms, opacity 170ms ease-in 0ms, background-color 200ms ease, color 200ms ease`,
+              }}
+              className={`absolute top-1/2 left-1/2 flex h-10 w-10 items-center justify-center rounded-full ${
+                sidebarOpen ? styles.sidebarBtnActive : styles.sidebarBtnIdle
+              }`}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.75"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="h-[18px] w-[18px]"
+              >
+                <rect x="3" y="4" width="18" height="16" rx="3" />
+                <path d="M9 4v16" />
+              </svg>
+            </button>
+          )}
+        </div>
       </div>
     </>
   );

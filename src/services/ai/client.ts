@@ -64,6 +64,95 @@ export async function sendChatMessage(
   return (await response.json()) as ChatResponsePayload;
 }
 
+export interface StreamCallbacks {
+  onChunk: (delta: string) => void;
+  onDone?: (meta: { model?: string; provider?: ProviderId; usage?: ChatResponsePayload["usage"] }) => void;
+}
+
+export async function streamChatMessage(
+  payload: ChatRequestPayload,
+  callbacks: StreamCallbacks,
+  baseUrl?: string,
+  signal?: AbortSignal
+): Promise<void> {
+  const response = await fetch(`${resolveBase(baseUrl)}/chat/stream`, {
+    method: "POST",
+    headers: buildHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify(payload),
+    signal,
+  });
+
+  if (!response.ok) {
+    throw new Error(await parseError(response));
+  }
+
+  const reader = response.body?.getReader();
+  if (!reader) {
+    throw new Error("Browser tidak mendukung streaming response.");
+  }
+
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let currentEvent = "message";
+
+  const processLine = (line: string) => {
+    if (line.trim() === "") {
+      currentEvent = "message";
+      return;
+    }
+    if (line.startsWith("event:")) {
+      currentEvent = line.slice(6).trim();
+      return;
+    }
+    if (!line.startsWith("data:")) return;
+    const dataStr = line.slice(5).trim();
+    if (!dataStr) return;
+
+    let parsed: Record<string, unknown>;
+    try {
+      parsed = JSON.parse(dataStr) as Record<string, unknown>;
+    } catch {
+      return;
+    }
+
+    if (currentEvent === "chunk" && typeof parsed.delta === "string") {
+      callbacks.onChunk(parsed.delta);
+    } else if (currentEvent === "done") {
+      callbacks.onDone?.({
+        model: typeof parsed.model === "string" ? parsed.model : undefined,
+        provider: parsed.provider as ProviderId | undefined,
+        usage: parsed.usage as ChatResponsePayload["usage"],
+      });
+    } else if (currentEvent === "error") {
+      throw new Error(
+        typeof parsed.error === "string" ? parsed.error : "Streaming gagal."
+      );
+    }
+  };
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split(/\r?\n/);
+      buffer = lines.pop() ?? "";
+
+      for (const line of lines) {
+        processLine(line);
+      }
+    }
+    if (buffer.trim()) {
+      for (const line of buffer.split(/\r?\n/)) {
+        processLine(line);
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 export interface ChatTitleResponse {
   title: string;
   category: ThreadCategory;
@@ -158,4 +247,42 @@ export async function testProviderOnServer(
   });
   if (!res.ok) throw new Error(await parseError(res));
   return (await res.json()) as ProviderTestResult;
+}
+
+export interface UrlFetchResult {
+  url: string;
+  title: string;
+  excerpt: string;
+}
+
+export async function fetchUrlTool(
+  url: string,
+  baseUrl?: string
+): Promise<UrlFetchResult> {
+  const res = await fetch(`${resolveBase(baseUrl)}/tools/fetch-url`, {
+    method: "POST",
+    headers: buildHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ url }),
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return (await res.json()) as UrlFetchResult;
+}
+
+export interface WebSearchResultItem {
+  title: string;
+  url: string;
+  snippet: string;
+}
+
+export async function webSearchTool(
+  query: string,
+  baseUrl?: string
+): Promise<{ query: string; results: WebSearchResultItem[] }> {
+  const res = await fetch(`${resolveBase(baseUrl)}/tools/web-search`, {
+    method: "POST",
+    headers: buildHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ query }),
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return (await res.json()) as { query: string; results: WebSearchResultItem[] };
 }

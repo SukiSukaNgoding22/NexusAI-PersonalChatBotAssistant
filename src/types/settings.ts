@@ -19,6 +19,7 @@ export type ProviderId =
 export type ChatDensity = "comfortable" | "compact";
 export type FontSizeOption = "sm" | "base" | "lg";
 export type AccentTheme = "default" | "dark" | "light";
+export type HomeLagMode = "off" | "balanced" | "ultra";
 
 export interface ProviderConfig {
   id: ProviderId;
@@ -54,6 +55,7 @@ export interface AssistantSettings {
   model: string;
   favoriteModels: string[];
   customModels: string[];
+  discoveredModels: Partial<Record<ProviderId, string[]>>;
 
   // AI Behavior
   systemPrompt: string;
@@ -67,6 +69,7 @@ export interface AssistantSettings {
   fontSize: FontSizeOption;
   showTimestamps: boolean;
   reduceMotion: boolean;
+  homeReduceLag: HomeLagMode;
 
   // Privacy & Data
   saveHistoryLocally: boolean;

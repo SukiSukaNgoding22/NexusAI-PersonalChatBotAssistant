@@ -8,9 +8,26 @@ export type ProviderId =
   | "custom"
   | "mock";
 
+export interface MessageAttachment {
+  id: string;
+  name: string;
+  mimeType: string;
+  size: number;
+  kind: "image" | "text";
+  dataUrl?: string; // base64 data URL untuk gambar
+  textContent?: string; // isi file teks/kode/csv/md
+}
+
+export interface TokenUsage {
+  promptTokens?: number;
+  completionTokens?: number;
+  totalTokens?: number;
+}
+
 export interface ProviderMessage {
   role: "user" | "assistant" | "system";
   content: string;
+  attachments?: MessageAttachment[];
 }
 
 export interface ChatCompletionInput {
@@ -26,6 +43,7 @@ export interface ChatCompletionOutput {
   reply: string;
   model: string;
   provider: ProviderId;
+  usage?: TokenUsage;
 }
 
 export interface ProviderRuntimeConfig {

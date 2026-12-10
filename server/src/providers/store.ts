@@ -1,3 +1,4 @@
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,6 +8,42 @@ import type {
   ProviderRuntimeConfig,
   PublicProviderInfo,
 } from "./types.js";
+
+const ENC_PREFIX = "enc:v1:";
+
+function deriveKey(): Buffer | null {
+  const secret = env.encryptionKey.trim();
+  if (!secret) return null;
+  return createHash("sha256").update(secret).digest();
+}
+
+function encryptSecret(plain: string): string {
+  const key = deriveKey();
+  if (!key || !plain) return plain;
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", key, iv);
+  const encrypted = Buffer.concat([cipher.update(plain, "utf8"), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `${ENC_PREFIX}${iv.toString("base64")}:${tag.toString("base64")}:${encrypted.toString("base64")}`;
+}
+
+function decryptSecret(stored: string): string {
+  if (!stored.startsWith(ENC_PREFIX)) return stored;
+  const key = deriveKey();
+  if (!key) return "";
+  try {
+    const parts = stored.slice(ENC_PREFIX.length).split(":");
+    if (parts.length !== 3) return "";
+    const iv = Buffer.from(parts[0], "base64");
+    const tag = Buffer.from(parts[1], "base64");
+    const data = Buffer.from(parts[2], "base64");
+    const decipher = createDecipheriv("aes-256-gcm", key, iv);
+    decipher.setAuthTag(tag);
+    return Buffer.concat([decipher.update(data), decipher.final()]).toString("utf8");
+  } catch {
+    return "";
+  }
+}
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const STORE_PATH = path.resolve(__dirname, "../../.nexus-providers.json");
@@ -184,7 +221,7 @@ export function getProviderRuntimeConfig(id: ProviderId): ProviderRuntimeConfig 
   const store = readStore();
   const base = BASE_PROVIDERS[id];
   const saved = store.providers[id];
-  const savedKey = saved?.apiKey?.trim() ?? "";
+  const savedKey = decryptSecret(saved?.apiKey?.trim() ?? "").trim();
   const envKey = getEnvApiKey(id).trim();
 
   return {
@@ -200,7 +237,7 @@ export function getPublicProviderInfo(id: ProviderId): PublicProviderInfo {
   const store = readStore();
   const base = BASE_PROVIDERS[id];
   const saved = store.providers[id];
-  const savedKey = saved?.apiKey?.trim() ?? "";
+  const savedKey = decryptSecret(saved?.apiKey?.trim() ?? "").trim();
   const envKey = getEnvApiKey(id).trim();
   const effectiveKey = savedKey || envKey;
   const keySource = savedKey ? "saved" : envKey ? "env" : "none";
@@ -256,7 +293,7 @@ export function saveProviderConfig(
   if (typeof patch.apiKey === "string") {
     const trimmed = patch.apiKey.trim();
     if (trimmed) {
-      next.apiKey = trimmed;
+      next.apiKey = encryptSecret(trimmed);
       next.enabled = true;
     }
   }

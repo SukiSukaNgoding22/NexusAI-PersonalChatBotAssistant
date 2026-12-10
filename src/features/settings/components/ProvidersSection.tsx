@@ -18,6 +18,7 @@ interface ProvidersSectionProps {
   onUpdateSettings: (patch: Partial<AssistantSettings>) => void;
   onSyncServerProviders: (activeProvider: ProviderId, providers: ProviderConfig[]) => void;
   onAddCustomModel: (modelId: string) => void;
+  onSetDiscoveredModels: (providerId: ProviderId, models: string[]) => void;
 }
 
 const CUSTOM_PRESETS = [
@@ -32,6 +33,7 @@ export function ProvidersSection({
   onUpdateSettings,
   onSyncServerProviders,
   onAddCustomModel,
+  onSetDiscoveredModels,
 }: ProvidersSectionProps) {
   const [selectedId, setSelectedId] = useState<ProviderId>(settings.activeProvider);
   const [proxyStatus, setProxyStatus] = useState<"checking" | "online" | "offline">("checking");
@@ -173,6 +175,9 @@ export function ProvidersSection({
         settings.proxyBaseUrl
       );
       setTestResult(res);
+      if (res.ok && res.models && res.models.length > 0) {
+        onSetDiscoveredModels(selectedId, res.models);
+      }
     } catch (err) {
       setTestResult({
         ok: false,

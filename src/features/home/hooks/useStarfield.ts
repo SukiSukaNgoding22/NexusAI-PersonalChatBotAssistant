@@ -1,13 +1,21 @@
 import { useEffect, type RefObject } from "react";
+import type { HomeLagMode } from "@/types/settings";
 
-/* Bintang berkedip + debu kosmik. Dibatasi ±30fps agar ringan di laptop low-spec. */
-export function useStarfield(ref: RefObject<HTMLCanvasElement | null>) {
+/* Bintang berkedip + debu kosmik. Mendukung mode Kurangi Lag tanpa mengurangi ketajaman visual. */
+export function useStarfield(
+  ref: RefObject<HTMLCanvasElement | null>,
+  lagMode: HomeLagMode = "off"
+) {
   useEffect(() => {
     const canvas = ref.current;
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx) return;
 
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const isStatic =
+      lagMode === "ultra" ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const isBalanced = lagMode === "balanced";
+    const frameInterval = isBalanced ? 84 : 33;
     const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     let w = 0;
     let h = 0;
@@ -16,6 +24,33 @@ export function useStarfield(ref: RefObject<HTMLCanvasElement | null>) {
     let stars: { x: number; y: number; r: number; a: number; s: number; p: number }[] = [];
     let dust: { x: number; y: number; r: number; vx: number; vy: number; a: number; c: string }[] = [];
     const tints = ["255,255,255", "255,190,130", "190,150,255"];
+
+    const drawFrame = (t: number, dtScale: number) => {
+      ctx.clearRect(0, 0, w, h);
+      for (const s of stars) {
+        const tw = isStatic ? 1 : 0.55 + 0.45 * Math.sin(t * s.s + s.p);
+        ctx.fillStyle = `rgba(255,255,255,${s.a * tw})`;
+        ctx.fillRect(s.x, s.y, s.r, s.r);
+      }
+      for (const d of dust) {
+        if (!isStatic) {
+          d.x += d.vx * dtScale;
+          d.y += d.vy * dtScale;
+          if (d.x < -4) d.x = w + 4;
+          if (d.y < -4) d.y = h + 4;
+          if (d.y > h + 4) d.y = -4;
+        }
+        ctx.fillStyle = `rgba(${d.c},${d.a})`;
+        if (isBalanced) {
+          const size = d.r * 1.6;
+          ctx.fillRect(d.x, d.y, size, size);
+        } else {
+          ctx.beginPath();
+          ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    };
 
     const resize = () => {
       w = canvas.clientWidth;
@@ -42,40 +77,25 @@ export function useStarfield(ref: RefObject<HTMLCanvasElement | null>) {
         a: Math.random() * 0.35 + 0.1,
         c: tints[Math.floor(Math.random() * tints.length)],
       }));
+
+      if (isStatic) drawFrame(0, 0);
     };
 
     const frame = (t: number) => {
       raf = requestAnimationFrame(frame);
-      if (t - last < 33) return;
+      if (t - last < frameInterval) return;
+      const dtMs = last ? Math.min(120, t - last) : 16.67;
       last = t;
-      ctx.clearRect(0, 0, w, h);
-      for (const s of stars) {
-        const tw = reduce ? 1 : 0.55 + 0.45 * Math.sin(t * s.s + s.p);
-        ctx.fillStyle = `rgba(255,255,255,${s.a * tw})`;
-        ctx.fillRect(s.x, s.y, s.r, s.r);
-      }
-      for (const d of dust) {
-        if (!reduce) {
-          d.x += d.vx;
-          d.y += d.vy;
-          if (d.x < -4) d.x = w + 4;
-          if (d.y < -4) d.y = h + 4;
-          if (d.y > h + 4) d.y = -4;
-        }
-        ctx.fillStyle = `rgba(${d.c},${d.a})`;
-        ctx.beginPath();
-        ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
-        ctx.fill();
-      }
+      drawFrame(t, dtMs / 33);
     };
 
     const onVisibility = () => {
       cancelAnimationFrame(raf);
-      if (!document.hidden) raf = requestAnimationFrame(frame);
+      if (!document.hidden && !isStatic) raf = requestAnimationFrame(frame);
     };
 
     resize();
-    raf = requestAnimationFrame(frame);
+    if (!isStatic) raf = requestAnimationFrame(frame);
     window.addEventListener("resize", resize);
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
@@ -83,5 +103,5 @@ export function useStarfield(ref: RefObject<HTMLCanvasElement | null>) {
       window.removeEventListener("resize", resize);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [ref]);
+  }, [ref, lagMode]);
 }

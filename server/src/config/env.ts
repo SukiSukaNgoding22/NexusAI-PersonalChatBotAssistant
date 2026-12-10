@@ -13,4 +13,6 @@ export const env = {
   customBaseUrl: process.env.CUSTOM_BASE_URL ?? "https://api.deepseek.com/v1",
   ollamaBaseUrl: process.env.OLLAMA_BASE_URL ?? "http://localhost:11434",
   proxyToken: process.env.NEXUS_PROXY_TOKEN ?? "",
+  encryptionKey: process.env.NEXUS_ENCRYPTION_KEY ?? "",
+  rateLimitRpm: Number(process.env.RATE_LIMIT_RPM ?? 60),
 };
