@@ -13,7 +13,7 @@ export function AboutSection() {
           <div className="flex flex-wrap items-center gap-2.5">
             <h3 className="text-lg font-semibold tracking-tight text-white">Nexus AI</h3>
             <span className="rounded-full border border-violet-300/30 bg-violet-500/20 px-2.5 py-0.5 text-[11px] font-medium text-violet-200">
-              v2.0.0
+              v2.0.1
             </span>
           </div>
           <p className="mt-1 text-xs text-white/60">

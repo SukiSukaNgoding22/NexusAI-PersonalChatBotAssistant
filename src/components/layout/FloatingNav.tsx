@@ -244,8 +244,8 @@ export function FloatingNav({
         </nav>
       </div>
 
-      {/* 2. Left Vertical Rail (Chat / Settings / User) */}
-      <div className="pointer-events-none fixed top-[96px] left-5 z-30 flex h-[184px] w-16 items-center justify-center">
+      {/* 2. Left Vertical Rail (Chat / Settings / User — desktop & tablet >= sm) */}
+      <div className="pointer-events-none fixed top-[96px] left-5 z-30 hidden h-[184px] w-16 items-center justify-center sm:flex">
         <nav
           aria-label="Workspace navigation"
           aria-hidden={isHome}
@@ -295,8 +295,8 @@ export function FloatingNav({
         </nav>
       </div>
 
-      {/* 3. Kapsul utilitas kiri-bawah (avatar -> halaman User + toggle sidebar) */}
-      <div className="pointer-events-none fixed bottom-5 left-5 z-30 flex h-[116px] w-16 items-center justify-center">
+      {/* 3. Kapsul utilitas kiri-bawah (avatar -> halaman User + toggle sidebar — desktop & tablet >= sm) */}
+      <div className="pointer-events-none fixed bottom-5 left-5 z-30 hidden h-[116px] w-16 items-center justify-center sm:flex">
         <div
           aria-hidden={isHome}
           style={utilityShellStyle}
@@ -368,6 +368,85 @@ export function FloatingNav({
             </button>
           )}
         </div>
+      </div>
+
+      {/* 4. Mobile Workspace Bottom Dock (< sm) */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-3.5 z-30 flex justify-center px-3 sm:hidden">
+        <nav
+          aria-label="Mobile workspace navigation"
+          aria-hidden={isHome}
+          style={{
+            opacity: !isHome ? 1 : 0,
+            transform: !isHome ? "translate3d(0, 0, 0) scale(1)" : "translate3d(0, 14px, 0) scale(0.9)",
+            transition: !isHome
+              ? `transform 420ms ${OPEN_EASE} 140ms, opacity 260ms ease-out 140ms, background-color 280ms ease, border-color 280ms ease`
+              : `transform 240ms ${CLOSE_EASE} 0ms, opacity 180ms ease-in 0ms, background-color 280ms ease, border-color 280ms ease`,
+          }}
+          className={`flex items-center gap-1.5 rounded-full border px-2 py-1.5 backdrop-blur-2xl ${styles.shell} ${
+            !isHome ? "pointer-events-auto" : "pointer-events-none"
+          }`}
+        >
+          {VERTICAL_ITEMS.map((item) => {
+            const isActive = activeTab === item.id;
+            return (
+              <button
+                key={`mobile-${item.id}`}
+                type="button"
+                tabIndex={!isHome ? 0 : -1}
+                aria-label={item.label}
+                aria-current={isActive ? "page" : undefined}
+                onClick={() => onNavigate(item.id)}
+                className={`flex h-11 w-11 items-center justify-center rounded-full border transition ${
+                  isActive ? styles.activeBtn : styles.inactiveBtn
+                }`}
+              >
+                {ICONS[item.id]}
+              </button>
+            );
+          })}
+
+          <span className="mx-0.5 h-6 w-px bg-white/10" aria-hidden="true" />
+
+          <button
+            type="button"
+            tabIndex={!isHome ? 0 : -1}
+            onClick={() => onNavigate("user")}
+            aria-label="User Profile"
+            aria-current={isUserActive ? "page" : undefined}
+            className={`flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br ${
+              AVATAR_GRADIENTS[avatarStyle]
+            } text-[11px] font-semibold text-slate-950 transition ${
+              isUserActive ? styles.avatarRingActive : styles.avatarRingIdle
+            }`}
+          >
+            {initials}
+          </button>
+
+          {onToggleSidebar && (
+            <button
+              type="button"
+              tabIndex={!isHome ? 0 : -1}
+              onClick={onToggleSidebar}
+              aria-label={sidebarOpen ? "Sembunyikan panel kiri" : "Tampilkan panel kiri"}
+              className={`flex h-10 w-10 items-center justify-center rounded-full transition ${
+                sidebarOpen ? styles.sidebarBtnActive : styles.sidebarBtnIdle
+              }`}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.75"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="h-[18px] w-[18px]"
+              >
+                <rect x="3" y="4" width="18" height="16" rx="3" />
+                <path d="M9 4v16" />
+              </svg>
+            </button>
+          )}
+        </nav>
       </div>
     </>
   );

@@ -22,8 +22,8 @@ app.use("/api/tools", proxyAuth, rateLimit, toolsRouter);
 
 app.use(errorHandler);
 
-app.listen(env.port, () => {
+app.listen(env.port, env.host, () => {
   console.log(
-    `Nexus proxy server running on http://localhost:${env.port} (active provider: ${getActiveProviderId()})`
+    `Nexus proxy server running on http://${env.host}:${env.port} (active provider: ${getActiveProviderId()})`
   );
 });

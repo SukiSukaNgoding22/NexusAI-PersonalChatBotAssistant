@@ -256,7 +256,9 @@ export function App() {
         />
       )}
 
-      {isDisplayedHome && <HomePage userName={displayName} />}
+      {isDisplayedHome && (
+        <HomePage userName={displayName} reduceMotion={settings.reduceMotion} />
+      )}
 
       {displayedTab === "chat" && (
         <ChatPage

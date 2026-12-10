@@ -107,6 +107,39 @@
   }
 }
 
+@keyframes nx-char-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+    filter: blur(2px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: blur(0);
+  }
+}
+
+@keyframes nx-char-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes nx-caret-blink {
+  0%,
+  45% {
+    opacity: 1;
+  }
+  55%,
+  100% {
+    opacity: 0.15;
+  }
+}
+
 @keyframes nx-header-out {
   from {
     opacity: 1;
@@ -185,6 +218,19 @@
 .nx-popup-up {
   transform-origin: bottom center;
   animation: nx-popup-up 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.nx-char-in {
+  display: inline-block;
+  animation: nx-char-in 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.nx-char-fade {
+  animation: nx-char-fade 0.22s ease-out forwards;
+}
+
+.nx-caret {
+  animation: nx-caret-blink 1.15s ease-in-out infinite;
 }
 
 /* Transisi collapse mengecil yang smooth saat meninggalkan workspace menuju Home */
@@ -291,7 +337,10 @@
   .nx-main-in,
   .nx-section-in,
   .nx-dropdown-in,
-  .nx-popup-up {
+  .nx-popup-up,
+  .nx-char-in,
+  .nx-char-fade,
+  .nx-caret {
     animation: none;
     opacity: 1;
   }

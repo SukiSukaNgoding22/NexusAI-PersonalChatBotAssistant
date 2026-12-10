@@ -171,6 +171,7 @@ export function useChat(
   const [memorySuggestion, setMemorySuggestion] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const wasLoadingRef = useRef(false);
 
   // Muat dari IndexedDB + migrasi otomatis 1x dari localStorage lama
   useEffect(() => {
@@ -209,20 +210,42 @@ export function useChat(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Sinkronkan ke IndexedDB saat threads berubah atau toggle saveHistoryLocally berubah
+  // Sinkronkan ke IndexedDB dengan debounce & jeda saat SSE streaming aktif
   useEffect(() => {
     if (!hydrated) return;
     if (!settings.saveHistoryLocally) {
+      wasLoadingRef.current = false;
       void idbDelete(IDB_THREADS_KEY);
       try {
         window.localStorage.removeItem(LEGACY_LS_KEY);
       } catch {
         // Abaikan
       }
-    } else {
-      void idbSet(IDB_THREADS_KEY, threads);
+      return;
     }
-  }, [hydrated, settings.saveHistoryLocally, threads]);
+
+    // Hindari penulisan IndexedDB berulang di setiap chunk streaming
+    if (isLoading) {
+      wasLoadingRef.current = true;
+      return;
+    }
+
+    // Flush langsung begitu streaming selesai atau dihentikan
+    if (wasLoadingRef.current) {
+      wasLoadingRef.current = false;
+      void idbSet(IDB_THREADS_KEY, threads);
+      return;
+    }
+
+    // Debounce 450ms untuk perubahan cepat (rename, pin, edit, dll.)
+    const timer = window.setTimeout(() => {
+      void idbSet(IDB_THREADS_KEY, threads);
+    }, 450);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [hydrated, isLoading, settings.saveHistoryLocally, threads]);
 
   const showToast = useCallback((text: string) => {
     setActionToast(text);

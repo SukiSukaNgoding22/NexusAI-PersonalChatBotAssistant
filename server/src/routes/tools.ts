@@ -2,11 +2,17 @@ import { Router } from "express";
 
 export const toolsRouter = Router();
 
-function isBlockedHost(hostname: string): boolean {
-  const h = hostname.toLowerCase();
+const MAX_RESPONSE_BYTES = 1_500_000; // 1.5 MB batas aman pembacaan body URL
+const MAX_REDIRECTS = 3;
+
+export function isBlockedHost(hostname: string): boolean {
+  const h = hostname.toLowerCase().replace(/^\[|\]$/g, "");
   if (
     h === "localhost" ||
     h === "::1" ||
+    h.startsWith("fe80:") ||
+    h.startsWith("fc") ||
+    h.startsWith("fd") ||
     h.endsWith(".local") ||
     h.endsWith(".internal") ||
     /^127\./.test(h) ||
@@ -47,7 +53,66 @@ function stripHtml(html: string): { title: string; text: string } {
   return { title, text };
 }
 
-// Ambil dan ringkas isi halaman web publik (aman dari SSRF ke jaringan lokal)
+async function readTextLimited(response: Response, maxBytes: number): Promise<string> {
+  const reader = response.body?.getReader();
+  if (!reader) return (await response.text()).slice(0, maxBytes);
+
+  const decoder = new TextDecoder();
+  let total = 0;
+  let output = "";
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      output += decoder.decode(value, { stream: true });
+      if (total >= maxBytes) {
+        await reader.cancel();
+        break;
+      }
+    }
+    output += decoder.decode();
+    return output;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+async function safePublicFetch(initialUrl: string): Promise<{ response: Response; finalUrl: URL }> {
+  let currentUrl = new URL(initialUrl);
+
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    if (currentUrl.protocol !== "http:" && currentUrl.protocol !== "https:") {
+      throw new Error("Hanya URL http:// atau https:// yang didukung.");
+    }
+    if (isBlockedHost(currentUrl.hostname)) {
+      throw new Error("Akses ke alamat jaringan lokal diblokir demi keamanan.");
+    }
+
+    const response = await fetch(currentUrl.toString(), {
+      redirect: "manual",
+      headers: {
+        "User-Agent": "NexusAI-Assistant/2.0 (+https://localhost)",
+        Accept: "text/html,text/plain,application/json;q=0.9,*/*;q=0.5",
+      },
+      signal: AbortSignal.timeout(12_000),
+    });
+
+    if (response.status >= 300 && response.status < 400) {
+      const loc = response.headers.get("location");
+      if (!loc) return { response, finalUrl: currentUrl };
+      currentUrl = new URL(loc, currentUrl);
+      continue;
+    }
+
+    return { response, finalUrl: currentUrl };
+  }
+
+  throw new Error("Terlalu banyak redirect pada URL tujuan.");
+}
+
+// Ambil dan ringkas isi halaman web publik (anti-SSRF termasuk redirect & batas ukuran body)
 toolsRouter.post("/fetch-url", async (req, res) => {
   const { url } = req.body as { url?: string };
   if (!url || typeof url !== "string") {
@@ -73,13 +138,7 @@ toolsRouter.post("/fetch-url", async (req, res) => {
   }
 
   try {
-    const response = await fetch(parsed.toString(), {
-      headers: {
-        "User-Agent": "NexusAI-Assistant/2.0 (+https://localhost)",
-        Accept: "text/html,text/plain,application/json;q=0.9,*/*;q=0.5",
-      },
-      signal: AbortSignal.timeout(12_000),
-    });
+    const { response, finalUrl } = await safePublicFetch(parsed.toString());
 
     if (!response.ok) {
       res.status(502).json({ error: `Gagal memuat halaman (${response.status}).` });
@@ -87,27 +146,27 @@ toolsRouter.post("/fetch-url", async (req, res) => {
     }
 
     const contentType = response.headers.get("content-type") ?? "";
-    const raw = await response.text();
+    const raw = await readTextLimited(response, MAX_RESPONSE_BYTES);
 
     if (contentType.includes("text/html")) {
       const { title, text } = stripHtml(raw);
       res.json({
-        url: parsed.toString(),
-        title: title || parsed.hostname,
+        url: finalUrl.toString(),
+        title: title || finalUrl.hostname,
         excerpt: text.slice(0, 4500),
       });
       return;
     }
 
     res.json({
-      url: parsed.toString(),
-      title: parsed.hostname,
+      url: finalUrl.toString(),
+      title: finalUrl.hostname,
       excerpt: raw.slice(0, 4500),
     });
   } catch (err) {
-    res.status(502).json({
-      error: err instanceof Error ? err.message : "Gagal mengambil konten URL.",
-    });
+    const msg = err instanceof Error ? err.message : "Gagal mengambil konten URL.";
+    const status = msg.includes("diblokir") ? 403 : 502;
+    res.status(status).json({ error: msg });
   }
 });
 
@@ -117,7 +176,7 @@ export interface WebSearchResult {
   snippet: string;
 }
 
-// Pencarian web ringan tanpa perlu API key tambahan (DuckDuckGo HTML + Instant Answer fallback)
+// Pencarian web ringan tanpa API key tambahan
 toolsRouter.post("/web-search", async (req, res) => {
   const { query } = req.body as { query?: string };
   const q = typeof query === "string" ? query.trim() : "";
@@ -141,7 +200,7 @@ toolsRouter.post("/web-search", async (req, res) => {
     );
 
     if (htmlRes.ok) {
-      const html = await htmlRes.text();
+      const html = await readTextLimited(htmlRes, MAX_RESPONSE_BYTES);
       const linkRegex =
         /<a[^>]*class="[^"]*result__a[^"]*"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
       const snippetRegex =

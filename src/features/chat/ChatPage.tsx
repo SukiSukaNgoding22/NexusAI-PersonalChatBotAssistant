@@ -107,7 +107,7 @@ export function ChatPage({
   }, [messages.length, lastMsg?.content, isLoading, isStreamingLast, settings.reduceMotion]);
 
   return (
-    <section className="relative z-10 flex h-full w-full pt-[96px] pr-5 pb-5 pl-[100px]">
+    <section className="relative z-10 flex h-full w-full pt-[84px] pr-3 pb-24 pl-3 sm:pt-[96px] sm:pr-5 sm:pb-5 sm:pl-[100px]">
       {/* Desktop History sidebar — smooth folding-door collapse & expand */}
       <div
         className={`nx-sidebar-in hidden h-full shrink-0 overflow-hidden transition-[width,margin,opacity] duration-[460ms] ease-[cubic-bezier(0.16,1,0.3,1)] md:block ${

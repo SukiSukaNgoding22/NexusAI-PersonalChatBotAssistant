@@ -1,12 +1,188 @@
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 
 interface MarkdownRendererProps {
   content: string;
   textSizeClass?: string;
 }
 
+const CODE_KEYWORDS = new Set([
+  "const",
+  "let",
+  "var",
+  "function",
+  "return",
+  "if",
+  "else",
+  "for",
+  "while",
+  "do",
+  "switch",
+  "case",
+  "break",
+  "continue",
+  "default",
+  "try",
+  "catch",
+  "finally",
+  "throw",
+  "new",
+  "class",
+  "extends",
+  "implements",
+  "interface",
+  "type",
+  "enum",
+  "import",
+  "export",
+  "from",
+  "as",
+  "async",
+  "await",
+  "void",
+  "typeof",
+  "instanceof",
+  "in",
+  "of",
+  "public",
+  "private",
+  "protected",
+  "readonly",
+  "static",
+  "def",
+  "lambda",
+  "pass",
+  "elif",
+  "with",
+  "yield",
+  "raise",
+  "and",
+  "or",
+  "not",
+  "is",
+  "fn",
+  "pub",
+  "mut",
+  "struct",
+  "impl",
+  "match",
+  "func",
+  "package",
+  "defer",
+  "go",
+  "select",
+  "SELECT",
+  "FROM",
+  "WHERE",
+  "INSERT",
+  "INTO",
+  "UPDATE",
+  "DELETE",
+  "CREATE",
+  "TABLE",
+  "JOIN",
+  "ORDER",
+  "BY",
+  "GROUP",
+  "LIMIT",
+]);
+
+const CODE_CONSTANTS = new Set([
+  "true",
+  "false",
+  "null",
+  "undefined",
+  "NaN",
+  "Infinity",
+  "True",
+  "False",
+  "None",
+  "this",
+  "super",
+  "self",
+]);
+
+const HASH_COMMENT_LANGS = new Set([
+  "py",
+  "python",
+  "sh",
+  "bash",
+  "zsh",
+  "shell",
+  "yaml",
+  "yml",
+  "toml",
+  "rb",
+  "ruby",
+  "r",
+  "dockerfile",
+  "env",
+]);
+
+function highlightCode(code: string, language: string): ReactNode[] {
+  const lang = language.toLowerCase().trim();
+  if (lang === "txt" || lang === "text" || lang === "plaintext") {
+    return [code];
+  }
+
+  const useHashComment = HASH_COMMENT_LANGS.has(lang);
+  const regex = useHashComment
+    ? /(#[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|\b0x[0-9a-fA-F]+\b|\b\d+(?:\.\d+)?\b|\b[A-Za-z_$][\w$]*\b)/g
+    : /(\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|\b0x[0-9a-fA-F]+\b|\b\d+(?:\.\d+)?\b|\b[A-Za-z_$][\w$]*\b)/g;
+
+  const nodes: ReactNode[] = [];
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  let key = 0;
+
+  while ((match = regex.exec(code)) !== null) {
+    if (match.index > lastIndex) {
+      nodes.push(code.slice(lastIndex, match.index));
+    }
+
+    const token = match[0];
+    let cls: string | null = null;
+
+    if (
+      token.startsWith("//") ||
+      token.startsWith("/*") ||
+      (useHashComment && token.startsWith("#"))
+    ) {
+      cls = "italic text-slate-500";
+    } else if (token.startsWith('"') || token.startsWith("'") || token.startsWith("`")) {
+      cls = "text-emerald-300";
+    } else if (/^(?:0x[0-9a-fA-F]+|\d)/.test(token)) {
+      cls = "text-amber-300";
+    } else if (CODE_KEYWORDS.has(token)) {
+      cls = "text-violet-300";
+    } else if (CODE_CONSTANTS.has(token)) {
+      cls = "text-fuchsia-300";
+    } else if (/^[A-Z][A-Za-z0-9_]*$/.test(token) && token.length > 1) {
+      cls = "text-sky-300";
+    }
+
+    if (cls) {
+      nodes.push(
+        <span key={key++} className={cls}>
+          {token}
+        </span>
+      );
+    } else {
+      nodes.push(token);
+    }
+
+    lastIndex = match.index + token.length;
+  }
+
+  if (lastIndex < code.length) {
+    nodes.push(code.slice(lastIndex));
+  }
+
+  return nodes;
+}
+
 function CodeBlock({ language, code }: { language: string; code: string }) {
   const [copied, setCopied] = useState(false);
+  const highlighted = useMemo(() => highlightCode(code, language), [code, language]);
 
   const handleCopy = async () => {
     try {
@@ -33,7 +209,7 @@ function CodeBlock({ language, code }: { language: string; code: string }) {
         </button>
       </div>
       <pre className="nx-scroll overflow-x-auto p-3.5 font-mono text-xs leading-relaxed text-slate-100">
-        <code>{code}</code>
+        <code>{highlighted}</code>
       </pre>
     </div>
   );
@@ -41,9 +217,9 @@ function CodeBlock({ language, code }: { language: string; code: string }) {
 
 function renderInline(text: string): ReactNode[] {
   const nodes: ReactNode[] = [];
-  // Token inline: inline code, bold, italic, strikethrough, link
+  // Token inline: inline code, bold-italic, bold, italic, strikethrough, link
   const tokenRegex =
-    /(`[^`]+`|\*\*[^*]+\*\*|__[^_]+__|~~[^~]+~~|\*[^*\n]+\*|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\))/g;
+    /(`[^`]+`|\*\*\*[^*]+\*\*\*|\*\*[^*]+\*\*|__[^_]+__|~~[^~]+~~|\*[^*\n]+\*|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\))/g;
 
   let lastIndex = 0;
   let match: RegExpExecArray | null;
@@ -64,6 +240,12 @@ function renderInline(text: string): ReactNode[] {
         >
           {token.slice(1, -1)}
         </code>
+      );
+    } else if (token.startsWith("***") && token.endsWith("***")) {
+      nodes.push(
+        <strong key={key++} className="font-semibold italic text-white">
+          {token.slice(3, -3)}
+        </strong>
       );
     } else if (
       (token.startsWith("**") && token.endsWith("**")) ||

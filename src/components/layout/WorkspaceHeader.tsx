@@ -62,7 +62,7 @@ export function WorkspaceHeader({
   const hasAnyRealProvider = groups.some((g) => g.providerId !== "mock");
 
   return (
-    <header className="nx-header-in fixed inset-x-5 top-5 z-20 flex h-[60px] items-center justify-between rounded-[20px] border border-violet-200/[0.09] bg-[#100d1a]/88 px-5 backdrop-blur-2xl shadow-[0_14px_40px_-14px_rgba(0,0,0,0.45)]">
+    <header className="nx-header-in fixed inset-x-3 top-3 z-20 flex h-[60px] items-center justify-between rounded-[20px] border border-violet-200/[0.09] bg-[#100d1a]/88 px-3.5 backdrop-blur-2xl shadow-[0_14px_40px_-14px_rgba(0,0,0,0.45)] sm:inset-x-5 sm:top-5 sm:px-5">
       {/* Brand kiri */}
       <button
         type="button"
@@ -86,7 +86,7 @@ export function WorkspaceHeader({
             onClick={() => setModelMenuOpen((v) => !v)}
             aria-expanded={modelMenuOpen}
             aria-haspopup="listbox"
-            className="inline-flex max-w-[190px] items-center gap-2 rounded-full border border-violet-300/20 bg-violet-500/10 px-3 py-1.5 text-xs text-violet-200 transition hover:border-violet-300/40 hover:bg-violet-500/20 sm:max-w-[240px]"
+            className="inline-flex max-w-[140px] items-center gap-2 rounded-full border border-violet-300/20 bg-violet-500/10 px-2.5 py-1.5 text-xs text-violet-200 transition hover:border-violet-300/40 hover:bg-violet-500/20 sm:max-w-[240px] sm:px-3"
           >
             <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-violet-400 shadow-[0_0_10px_2px_rgba(167,139,250,0.9)]" />
             <span className="truncate">{settings.model}</span>
@@ -238,12 +238,15 @@ export function WorkspaceHeader({
         <button
           type="button"
           onClick={onNewChat}
-          className="nx-keep-white nx-btn-primary flex items-center gap-2 rounded-full px-4 py-2 text-xs font-medium tracking-wide text-white transition hover:brightness-110 active:scale-[0.98]"
+          aria-label={activeTab === "chat" ? "New Chat" : "Open Chat"}
+          className="nx-keep-white nx-btn-primary flex items-center gap-2 rounded-full px-3 py-2 text-xs font-medium tracking-wide text-white transition hover:brightness-110 active:scale-[0.98] sm:px-4"
         >
           <svg viewBox="0 0 24 24" fill="currentColor" className="h-3.5 w-3.5">
             <path d="M12 2l2.1 6.3L20.4 10l-6.3 2.1L12 18.4l-2.1-6.3L3.6 10l6.3-1.7L12 2Z" />
           </svg>
-          <span>{activeTab === "chat" ? "New Chat" : "Open Chat"}</span>
+          <span className="hidden sm:inline">
+            {activeTab === "chat" ? "New Chat" : "Open Chat"}
+          </span>
         </button>
       </div>
     </header>
