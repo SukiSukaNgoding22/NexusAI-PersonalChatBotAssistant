@@ -124,7 +124,7 @@ export function AccountSecuritySection({
           <div>
             <p className="text-xs font-medium text-white">Autentikasi Token Proxy</p>
             <p className="mt-0.5 text-[11px] text-white/45">
-              Aktifkan jika backend proxy dilindungi header token tambahan.
+              Kirim header <code className="text-violet-300">X-Nexus-Token</code> jika <code className="text-violet-300">NEXUS_PROXY_TOKEN</code> diaktifkan di <code className="text-violet-300">server/.env</code>.
             </p>
           </div>
           <input
@@ -134,6 +134,19 @@ export function AccountSecuritySection({
             className="h-4 w-4 accent-violet-500"
           />
         </label>
+
+        {profile.proxyAuthEnabled && (
+          <label className="block space-y-1.5 pt-1">
+            <span className="text-xs text-white/70">Proxy Auth Token</span>
+            <input
+              type="password"
+              value={profile.proxyAuthToken}
+              onChange={(e) => onUpdateProfile({ proxyAuthToken: e.target.value })}
+              placeholder="Masukkan token sesuai NEXUS_PROXY_TOKEN di server/.env"
+              className="w-full rounded-xl border border-violet-200/[0.1] bg-[#100d1a]/90 px-3.5 py-2 text-xs text-white placeholder:text-white/35 focus:border-violet-400/60 focus:outline-none"
+            />
+          </label>
+        )}
       </div>
 
       {/* Sesi Aktif */}

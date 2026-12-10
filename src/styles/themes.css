@@ -1,0 +1,367 @@
+/* ===== Nexus Theme Variables (Default / Dark / Light) ===== */
+
+:root,
+[data-theme="default"] {
+  --nx-bg: #08070d;
+  --nx-bg-glow: radial-gradient(60% 45% at 50% 0%, rgba(124, 58, 237, 0.15), transparent 70%),
+    radial-gradient(40% 40% at 100% 100%, rgba(88, 28, 135, 0.13), transparent 70%);
+  --nx-panel: rgba(16, 13, 26, 0.88);
+  --nx-card: rgba(24, 19, 38, 0.78);
+  --nx-card-hover: rgba(32, 24, 51, 0.88);
+  --nx-card-active: rgba(34, 25, 54, 0.96);
+  --nx-input: rgba(24, 19, 38, 0.92);
+  --nx-border: rgba(221, 214, 254, 0.1);
+  --nx-border-subtle: rgba(255, 255, 255, 0.07);
+  --nx-border-active: rgba(196, 181, 253, 0.48);
+  --nx-text: #ffffff;
+  --nx-text-secondary: rgba(226, 232, 240, 0.86);
+  --nx-text-muted: rgba(255, 255, 255, 0.55);
+  --nx-text-soft: rgba(255, 255, 255, 0.42);
+  --nx-accent-text: #ddd6fe;
+  --nx-accent-dot: #a78bfa;
+  --nx-accent-soft: rgba(139, 92, 246, 0.16);
+  --nx-accent-glow: rgba(167, 139, 250, 0.78);
+  --nx-btn-grad: linear-gradient(90deg, #7c3aed, #9333ea, #d946ef);
+  --nx-user-bubble: linear-gradient(135deg, rgba(139, 92, 246, 0.22), rgba(217, 70, 239, 0.12));
+  --nx-user-bubble-border: rgba(196, 181, 253, 0.22);
+  --nx-ai-bubble: rgba(24, 19, 38, 0.92);
+  --nx-code-bg: rgba(10, 8, 18, 0.92);
+  --nx-inline-code-bg: rgba(139, 92, 246, 0.18);
+  --nx-shadow: 0 18px 50px -14px rgba(0, 0, 0, 0.85);
+}
+
+[data-theme="dark"] {
+  --nx-bg: #09090b;
+  --nx-bg-glow: radial-gradient(60% 45% at 50% 0%, rgba(113, 113, 122, 0.1), transparent 70%);
+  --nx-panel: rgba(18, 18, 22, 0.94);
+  --nx-card: rgba(26, 26, 31, 0.88);
+  --nx-card-hover: rgba(36, 36, 43, 0.95);
+  --nx-card-active: rgba(44, 44, 52, 0.98);
+  --nx-input: rgba(24, 24, 29, 0.96);
+  --nx-border: rgba(255, 255, 255, 0.1);
+  --nx-border-subtle: rgba(255, 255, 255, 0.07);
+  --nx-border-active: rgba(228, 228, 231, 0.42);
+  --nx-text: #fafafa;
+  --nx-text-secondary: rgba(228, 228, 231, 0.88);
+  --nx-text-muted: rgba(161, 161, 170, 0.85);
+  --nx-text-soft: rgba(161, 161, 170, 0.62);
+  --nx-accent-text: #e4e4e7;
+  --nx-accent-dot: #e4e4e7;
+  --nx-accent-soft: rgba(255, 255, 255, 0.08);
+  --nx-accent-glow: rgba(228, 228, 231, 0.35);
+  --nx-btn-grad: linear-gradient(90deg, #3f3f46, #52525b, #71717a);
+  --nx-user-bubble: rgba(39, 39, 42, 0.92);
+  --nx-user-bubble-border: rgba(255, 255, 255, 0.14);
+  --nx-ai-bubble: rgba(24, 24, 29, 0.94);
+  --nx-code-bg: rgba(9, 9, 11, 0.95);
+  --nx-inline-code-bg: rgba(255, 255, 255, 0.1);
+  --nx-shadow: 0 18px 50px -14px rgba(0, 0, 0, 0.9);
+}
+
+[data-theme="light"] {
+  --nx-bg: #eef0f6;
+  --nx-bg-glow: radial-gradient(60% 45% at 50% 0%, rgba(124, 58, 237, 0.08), transparent 70%),
+    radial-gradient(45% 40% at 100% 100%, rgba(192, 132, 252, 0.07), transparent 70%);
+  --nx-panel: rgba(255, 255, 255, 0.94);
+  --nx-card: rgba(244, 246, 251, 0.95);
+  --nx-card-hover: rgba(235, 238, 248, 0.98);
+  --nx-card-active: rgba(237, 233, 254, 0.96);
+  --nx-input: rgba(255, 255, 255, 0.98);
+  --nx-border: rgba(15, 23, 42, 0.11);
+  --nx-border-subtle: rgba(15, 23, 42, 0.08);
+  --nx-border-active: rgba(124, 58, 237, 0.45);
+  --nx-text: #0f172a;
+  --nx-text-secondary: #334155;
+  --nx-text-muted: #64748b;
+  --nx-text-soft: #94a3b8;
+  --nx-accent-text: #6d28d9;
+  --nx-accent-dot: #7c3aed;
+  --nx-accent-soft: rgba(124, 58, 237, 0.1);
+  --nx-accent-glow: rgba(124, 58, 237, 0.28);
+  --nx-btn-grad: linear-gradient(90deg, #6d28d9, #7c3aed, #a855f7);
+  --nx-user-bubble: linear-gradient(135deg, rgba(124, 58, 237, 0.12), rgba(192, 132, 252, 0.14));
+  --nx-user-bubble-border: rgba(124, 58, 237, 0.24);
+  --nx-ai-bubble: rgba(246, 248, 252, 0.98);
+  --nx-code-bg: #0f172a;
+  --nx-inline-code-bg: rgba(124, 58, 237, 0.12);
+  --nx-shadow: 0 18px 42px -18px rgba(15, 23, 42, 0.14);
+}
+
+/* Semantic surface helpers */
+.nx-panel {
+  background-color: var(--nx-panel);
+  border-color: var(--nx-border);
+  box-shadow: var(--nx-shadow);
+}
+
+.nx-card {
+  background-color: var(--nx-card);
+  border-color: var(--nx-border-subtle);
+}
+
+.nx-card:hover {
+  background-color: var(--nx-card-hover);
+  border-color: var(--nx-border);
+}
+
+.nx-card-active {
+  background-color: var(--nx-card-active);
+  border-color: var(--nx-border-active);
+  box-shadow: 0 0 22px -12px var(--nx-accent-glow);
+}
+
+.nx-input-box {
+  background-color: var(--nx-input);
+  border-color: var(--nx-border);
+  color: var(--nx-text);
+}
+
+.nx-btn-primary {
+  background-image: var(--nx-btn-grad);
+  color: #ffffff;
+  box-shadow: 0 0 22px -6px var(--nx-accent-glow);
+}
+
+/* =====================================================================
+ * LIGHT THEME — container, kartu, input, border, shadow, dan teks
+ * (NOTE: [data-theme="light"].nx-workspace berada pada elemen <main> yang sama)
+ * ===================================================================== */
+[data-theme="light"].nx-workspace {
+  color: var(--nx-text);
+}
+
+[data-theme="light"].nx-workspace .text-white {
+  color: #0f172a;
+}
+
+[data-theme="light"].nx-workspace .text-white\/95,
+[data-theme="light"].nx-workspace .text-white\/90,
+[data-theme="light"].nx-workspace .text-white\/85,
+[data-theme="light"].nx-workspace .text-white\/80,
+[data-theme="light"].nx-workspace .text-slate-200\/85 {
+  color: #1e293b;
+}
+
+[data-theme="light"].nx-workspace .text-white\/75,
+[data-theme="light"].nx-workspace .text-white\/70,
+[data-theme="light"].nx-workspace .text-white\/65,
+[data-theme="light"].nx-workspace .text-white\/60 {
+  color: #475569;
+}
+
+[data-theme="light"].nx-workspace .text-white\/55,
+[data-theme="light"].nx-workspace .text-white\/50,
+[data-theme="light"].nx-workspace .text-white\/45,
+[data-theme="light"].nx-workspace .text-white\/40,
+[data-theme="light"].nx-workspace .text-white\/35 {
+  color: #64748b;
+}
+
+[data-theme="light"].nx-workspace .text-violet-100,
+[data-theme="light"].nx-workspace .text-violet-200,
+[data-theme="light"].nx-workspace .text-violet-300,
+[data-theme="light"].nx-workspace .text-violet-200\/85,
+[data-theme="light"].nx-workspace .text-violet-200\/80,
+[data-theme="light"].nx-workspace .text-violet-200\/75,
+[data-theme="light"].nx-workspace .text-violet-200\/70,
+[data-theme="light"].nx-workspace .text-violet-300\/75,
+[data-theme="light"].nx-workspace .text-purple-300,
+[data-theme="light"].nx-workspace .text-fuchsia-300,
+[data-theme="light"].nx-workspace .text-fuchsia-200 {
+  color: #6d28d9;
+}
+
+[data-theme="light"].nx-workspace .text-rose-200,
+[data-theme="light"].nx-workspace .text-rose-300 {
+  color: #be123c;
+}
+
+[data-theme="light"].nx-workspace .placeholder\:text-white\/40::placeholder,
+[data-theme="light"].nx-workspace .placeholder\:text-white\/35::placeholder {
+  color: #94a3b8;
+}
+
+[data-theme="light"].nx-workspace .bg-\[\#100d1a\]\/88,
+[data-theme="light"].nx-workspace .bg-\[\#100d1a\]\/90,
+[data-theme="light"].nx-workspace .bg-\[\#100d1a\]\/95,
+[data-theme="light"].nx-workspace .bg-\[\#100d1a\]\/80,
+[data-theme="light"].nx-workspace .bg-\[\#100d1a\]\/75 {
+  background-color: var(--nx-panel);
+  box-shadow: var(--nx-shadow);
+}
+
+[data-theme="light"].nx-workspace .bg-\[\#181326\]\/92,
+[data-theme="light"].nx-workspace .bg-\[\#181326\]\/90,
+[data-theme="light"].nx-workspace .bg-\[\#181326\]\/85,
+[data-theme="light"].nx-workspace .bg-\[\#181326\]\/80,
+[data-theme="light"].nx-workspace .bg-\[\#181326\]\/75,
+[data-theme="light"].nx-workspace .bg-\[\#181326\]\/70 {
+  background-color: var(--nx-card);
+}
+
+[data-theme="light"].nx-workspace .bg-\[\#221936\]\/95,
+[data-theme="light"].nx-workspace .bg-\[\#221936\]\/90,
+[data-theme="light"].nx-workspace .bg-\[\#221936\] {
+  background-color: var(--nx-card-active);
+}
+
+[data-theme="light"].nx-workspace .hover\:bg-\[\#201833\]\/85:hover,
+[data-theme="light"].nx-workspace .hover\:bg-\[\#1e1730\]\/85:hover {
+  background-color: var(--nx-card-hover);
+}
+
+[data-theme="light"].nx-workspace .hover\:bg-white\/10:hover {
+  background-color: rgba(15, 23, 42, 0.07);
+}
+
+[data-theme="light"].nx-workspace .hover\:text-white:hover {
+  color: #0f172a;
+}
+
+[data-theme="light"].nx-workspace .bg-black\/30 {
+  background-color: rgba(15, 23, 42, 0.05);
+}
+
+[data-theme="light"].nx-workspace .from-violet-500\/15 {
+  --tw-gradient-from: rgba(124, 58, 237, 0.1);
+  --tw-gradient-via: rgba(248, 250, 252, 0.96);
+  --tw-gradient-to: rgba(192, 132, 252, 0.08);
+}
+
+[data-theme="light"].nx-workspace .border-white\/\[0\.07\],
+[data-theme="light"].nx-workspace .border-white\/\[0\.06\],
+[data-theme="light"].nx-workspace .border-white\/\[0\.05\],
+[data-theme="light"].nx-workspace .border-white\/10,
+[data-theme="light"].nx-workspace .border-white\/15,
+[data-theme="light"].nx-workspace .border-violet-200\/\[0\.09\],
+[data-theme="light"].nx-workspace .border-violet-200\/\[0\.1\],
+[data-theme="light"].nx-workspace .border-violet-200\/\[0\.08\],
+[data-theme="light"].nx-workspace .border-violet-200\/15 {
+  border-color: var(--nx-border);
+}
+
+[data-theme="light"].nx-workspace .bg-white\/\[0\.07\],
+[data-theme="light"].nx-workspace .bg-white\/\[0\.06\],
+[data-theme="light"].nx-workspace .bg-white\/\[0\.04\],
+[data-theme="light"].nx-workspace .bg-white\/\[0\.03\] {
+  background-color: rgba(15, 23, 42, 0.05);
+}
+
+[data-theme="light"].nx-workspace .ring-offset-\[\#100d1a\] {
+  --tw-ring-offset-color: #ffffff;
+}
+
+[data-theme="light"].nx-workspace .nx-scroll::-webkit-scrollbar-thumb {
+  background: rgba(15, 23, 42, 0.18);
+}
+
+/* Pertahankan teks putih untuk tombol gradien & code block di mode Light */
+[data-theme="light"].nx-workspace .nx-keep-white,
+[data-theme="light"].nx-workspace .nx-keep-white *,
+[data-theme="light"].nx-workspace .bg-gradient-to-r.from-violet-600,
+[data-theme="light"].nx-workspace .bg-gradient-to-r.from-violet-600 *,
+[data-theme="light"].nx-workspace .bg-gradient-to-r.from-violet-500,
+[data-theme="light"].nx-workspace .bg-gradient-to-r.from-violet-500 * {
+  color: #ffffff;
+}
+
+/* =====================================================================
+ * DARK THEME — netral gelap monokrom tanpa tint ungu
+ * ===================================================================== */
+[data-theme="dark"].nx-workspace .bg-\[\#100d1a\]\/88,
+[data-theme="dark"].nx-workspace .bg-\[\#100d1a\]\/90,
+[data-theme="dark"].nx-workspace .bg-\[\#100d1a\]\/95,
+[data-theme="dark"].nx-workspace .bg-\[\#100d1a\]\/80,
+[data-theme="dark"].nx-workspace .bg-\[\#100d1a\]\/75 {
+  background-color: var(--nx-panel);
+}
+
+[data-theme="dark"].nx-workspace .bg-\[\#181326\]\/92,
+[data-theme="dark"].nx-workspace .bg-\[\#181326\]\/90,
+[data-theme="dark"].nx-workspace .bg-\[\#181326\]\/85,
+[data-theme="dark"].nx-workspace .bg-\[\#181326\]\/80,
+[data-theme="dark"].nx-workspace .bg-\[\#181326\]\/75,
+[data-theme="dark"].nx-workspace .bg-\[\#181326\]\/70 {
+  background-color: var(--nx-card);
+}
+
+[data-theme="dark"].nx-workspace .bg-\[\#221936\]\/95,
+[data-theme="dark"].nx-workspace .bg-\[\#221936\]\/90,
+[data-theme="dark"].nx-workspace .bg-\[\#221936\] {
+  background-color: var(--nx-card-active);
+}
+
+[data-theme="dark"].nx-workspace .hover\:bg-\[\#201833\]\/85:hover,
+[data-theme="dark"].nx-workspace .hover\:bg-\[\#1e1730\]\/85:hover {
+  background-color: var(--nx-card-hover);
+}
+
+[data-theme="dark"].nx-workspace .from-violet-500\/15 {
+  --tw-gradient-from: rgba(63, 63, 70, 0.25);
+  --tw-gradient-via: rgba(24, 24, 29, 0.94);
+  --tw-gradient-to: rgba(39, 39, 42, 0.2);
+}
+
+[data-theme="dark"].nx-workspace .border-violet-200\/\[0\.09\],
+[data-theme="dark"].nx-workspace .border-violet-200\/\[0\.1\],
+[data-theme="dark"].nx-workspace .border-violet-200\/\[0\.08\],
+[data-theme="dark"].nx-workspace .border-violet-200\/15,
+[data-theme="dark"].nx-workspace .border-violet-300\/15,
+[data-theme="dark"].nx-workspace .border-violet-300\/20,
+[data-theme="dark"].nx-workspace .border-violet-300\/25,
+[data-theme="dark"].nx-workspace .border-violet-300\/30,
+[data-theme="dark"].nx-workspace .border-violet-300\/35,
+[data-theme="dark"].nx-workspace .border-violet-400\/25,
+[data-theme="dark"].nx-workspace .border-purple-400\/25,
+[data-theme="dark"].nx-workspace .border-fuchsia-400\/25,
+[data-theme="dark"].nx-workspace .border-fuchsia-300\/25 {
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+[data-theme="dark"].nx-workspace .border-violet-300\/45,
+[data-theme="dark"].nx-workspace .border-violet-300\/50 {
+  border-color: rgba(228, 228, 231, 0.38);
+}
+
+[data-theme="dark"].nx-workspace .bg-violet-500\/10,
+[data-theme="dark"].nx-workspace .bg-violet-500\/15,
+[data-theme="dark"].nx-workspace .bg-violet-500\/20,
+[data-theme="dark"].nx-workspace .bg-violet-500\/25,
+[data-theme="dark"].nx-workspace .bg-purple-500\/20,
+[data-theme="dark"].nx-workspace .bg-purple-500\/25,
+[data-theme="dark"].nx-workspace .bg-fuchsia-500\/20 {
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+[data-theme="dark"].nx-workspace .bg-gradient-to-r.from-violet-600,
+[data-theme="dark"].nx-workspace .bg-gradient-to-r.from-violet-500 {
+  background-image: var(--nx-btn-grad);
+  box-shadow: 0 0 18px -6px rgba(255, 255, 255, 0.25);
+}
+
+[data-theme="dark"].nx-workspace .text-violet-200,
+[data-theme="dark"].nx-workspace .text-violet-300,
+[data-theme="dark"].nx-workspace .text-violet-100,
+[data-theme="dark"].nx-workspace .text-violet-200\/85,
+[data-theme="dark"].nx-workspace .text-violet-200\/80,
+[data-theme="dark"].nx-workspace .text-violet-200\/75,
+[data-theme="dark"].nx-workspace .text-violet-200\/70,
+[data-theme="dark"].nx-workspace .text-purple-300,
+[data-theme="dark"].nx-workspace .text-fuchsia-300,
+[data-theme="dark"].nx-workspace .text-fuchsia-200 {
+  color: #e4e4e7;
+}
+
+[data-theme="dark"].nx-workspace .ring-offset-\[\#100d1a\] {
+  --tw-ring-offset-color: #121216;
+}
+
+/* Reduce Motion override dari Settings -> Appearance */
+[data-reduce-motion="true"] *,
+[data-reduce-motion="true"] *::before,
+[data-reduce-motion="true"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}

@@ -1,22 +1,50 @@
 import { useState } from "react";
+import { MarkdownRenderer } from "@/components/ui/MarkdownRenderer";
+import { AVATAR_GRADIENTS } from "@/features/user/components/UserSidebar";
 import type { ChatMessage } from "@/types/chat";
+import type { ChatDensity, FontSizeOption } from "@/types/settings";
+import type { AvatarStyleId } from "@/types/user";
 
 interface MessageBubbleProps {
   message: ChatMessage;
   userName: string;
+  avatarStyle?: AvatarStyleId;
+  density?: ChatDensity;
+  fontSize?: FontSizeOption;
+  showTimestamps?: boolean;
   onFeedback: (id: string, value: "up" | "down") => void;
   onBookmark: (id: string) => void;
+}
+
+const FONT_SIZE_CLASS: Record<FontSizeOption, string> = {
+  sm: "text-xs",
+  base: "text-sm",
+  lg: "text-base",
+};
+
+function formatTime(ts: number): string {
+  return new Date(ts).toLocaleTimeString("id-ID", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 export function MessageBubble({
   message,
   userName,
+  avatarStyle = "violet",
+  density = "comfortable",
+  fontSize = "base",
+  showTimestamps = false,
   onFeedback,
   onBookmark,
 }: MessageBubbleProps) {
   const [copied, setCopied] = useState(false);
   const isUser = message.role === "user";
   const initials = (userName.trim().slice(0, 2) || "YU").toUpperCase();
+  const textSizeClass = FONT_SIZE_CLASS[fontSize];
+  const userPadding = density === "compact" ? "px-3.5 py-2" : "px-4 py-3";
+  const aiPadding = density === "compact" ? "px-4 py-2.5" : "px-5 py-4";
 
   const handleCopy = async () => {
     try {
@@ -31,14 +59,27 @@ export function MessageBubble({
   if (isUser) {
     return (
       <div className="flex items-start justify-end gap-3">
-        <div className="max-w-[78%] rounded-2xl rounded-tr-sm border border-violet-300/20 bg-gradient-to-br from-violet-500/20 to-fuchsia-500/10 px-4 py-3 text-right shadow-sm">
-          <p className="mb-1 text-xs font-semibold text-violet-200">You</p>
-          <p className="whitespace-pre-wrap text-sm leading-relaxed text-white/90">
+        <div
+          style={{
+            background: "var(--nx-user-bubble)",
+            borderColor: "var(--nx-user-bubble-border)",
+          }}
+          className={`max-w-[78%] rounded-2xl rounded-tr-sm border text-right shadow-sm ${userPadding}`}
+        >
+          <div className="mb-1 flex items-center justify-end gap-2">
+            {showTimestamps && (
+              <span className="text-[10px] text-white/40">{formatTime(message.createdAt)}</span>
+            )}
+            <p className="text-xs font-semibold text-violet-200">You</p>
+          </div>
+          <p className={`whitespace-pre-wrap leading-relaxed text-white/90 ${textSizeClass}`}>
             {message.content}
           </p>
         </div>
 
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-violet-300 via-fuchsia-300 to-purple-500 text-xs font-semibold text-slate-950 ring-2 ring-violet-300/25">
+        <div
+          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br ${AVATAR_GRADIENTS[avatarStyle]} text-xs font-semibold text-slate-950 ring-2 ring-violet-300/25`}
+        >
           {initials}
         </div>
       </div>
@@ -57,12 +98,18 @@ export function MessageBubble({
         </svg>
       </div>
 
-      <div className="max-w-[80%] space-y-2">
-        <div className="rounded-2xl rounded-tl-sm border border-violet-200/[0.08] bg-[#181326]/90 px-5 py-4 shadow-[0_10px_30px_-15px_rgba(0,0,0,0.75)]">
-          <p className="mb-1.5 text-sm font-semibold tracking-tight text-violet-200">Nexus</p>
-          <p className="whitespace-pre-wrap text-sm leading-relaxed text-slate-200/85">
-            {message.content}
-          </p>
+      <div className="min-w-0 max-w-[82%] space-y-2">
+        <div
+          style={{ backgroundColor: "var(--nx-ai-bubble)" }}
+          className={`rounded-2xl rounded-tl-sm border border-violet-200/[0.08] shadow-[0_10px_30px_-15px_rgba(0,0,0,0.35)] ${aiPadding}`}
+        >
+          <div className="mb-1.5 flex items-center justify-between gap-3">
+            <p className="text-sm font-semibold tracking-tight text-violet-200">Nexus</p>
+            {showTimestamps && (
+              <span className="text-[10px] text-white/40">{formatTime(message.createdAt)}</span>
+            )}
+          </div>
+          <MarkdownRenderer content={message.content} textSizeClass={textSizeClass} />
         </div>
 
         {/* Baris aksi: like, dislike, bookmark, copy */}

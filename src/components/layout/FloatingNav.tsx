@@ -127,7 +127,7 @@ export function FloatingNav({
         style={navStyle}
         className={`fixed z-30 rounded-full border backdrop-blur-2xl before:pointer-events-none before:absolute before:inset-x-4 before:top-0 before:h-px before:bg-gradient-to-r before:from-transparent before:via-violet-300/45 before:to-transparent ${
           isDockedLeft
-            ? "border-violet-200/[0.09] bg-[#100d1a]/90 shadow-[0_18px_48px_-12px_rgba(0,0,0,0.85),0_0_32px_-14px_rgba(167,139,250,0.45)]"
+            ? "border-violet-200/[0.09] bg-[#100d1a]/90 shadow-[0_18px_48px_-12px_rgba(0,0,0,0.45),0_0_32px_-14px_rgba(167,139,250,0.35)]"
             : "border-white/15 bg-black/55 shadow-[0_14px_44px_-8px_rgba(0,0,0,.9),0_0_32px_-12px_rgba(167,139,250,.45)]"
         }`}
       >
@@ -150,7 +150,9 @@ export function FloatingNav({
               }}
               className={`group absolute top-0 left-0 flex items-center justify-center rounded-full border focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-300 ${
                 isActive
-                  ? "border-violet-300/50 bg-gradient-to-b from-violet-500/35 to-fuchsia-500/20 text-white shadow-[0_0_24px_-4px_rgba(167,139,250,.85)]"
+                  ? isDockedLeft
+                    ? "nx-keep-white nx-btn-primary border-violet-300/50 text-white"
+                    : "border-violet-300/50 bg-gradient-to-b from-violet-500/35 to-fuchsia-500/20 text-white shadow-[0_0_24px_-4px_rgba(167,139,250,.85)]"
                   : "border-transparent text-white/60 hover:border-white/10 hover:bg-white/10 hover:text-white"
               }`}
             >

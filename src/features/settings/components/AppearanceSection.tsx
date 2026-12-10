@@ -5,33 +5,46 @@ interface AppearanceSectionProps {
   onUpdateSettings: (patch: Partial<AssistantSettings>) => void;
 }
 
-const THEMES: { id: AccentTheme; label: string; desc: string; swatch: string }[] = [
+const THEMES: {
+  id: AccentTheme;
+  label: string;
+  desc: string;
+  previewBg: string;
+  previewBar: string;
+  previewAccent: string;
+}[] = [
   {
-    id: "violet",
-    label: "Nexus Violet",
-    desc: "Ungu khas halaman Home dengan glow lembut.",
-    swatch: "from-violet-400 via-purple-500 to-fuchsia-500",
+    id: "default",
+    label: "Default (Nexus Purple)",
+    desc: "Aksen ungu khas halaman Home di atas permukaan obsidian.",
+    previewBg: "bg-[#0e0b18] border-violet-400/25",
+    previewBar: "bg-[#1b142d]",
+    previewAccent: "bg-gradient-to-r from-violet-400 via-purple-500 to-fuchsia-500",
   },
   {
-    id: "fuchsia",
-    label: "Cosmic Fuchsia",
-    desc: "Nuansa nebula magenta lebih cerah.",
-    swatch: "from-fuchsia-400 via-pink-500 to-purple-600",
+    id: "dark",
+    label: "Dark",
+    desc: "Tema gelap netral monokrom yang tenang untuk fokus lama.",
+    previewBg: "bg-[#0d0d10] border-zinc-700",
+    previewBar: "bg-[#1d1d22]",
+    previewAccent: "bg-gradient-to-r from-zinc-400 via-zinc-300 to-white",
   },
   {
-    id: "obsidian",
-    label: "Pure Obsidian",
-    desc: "Minimalis monokrom dengan aksen violet halus.",
-    swatch: "from-slate-300 via-zinc-500 to-violet-500",
+    id: "light",
+    label: "Light",
+    desc: "Tema terang bersih dengan kontras tinggi untuk ruang cerah.",
+    previewBg: "bg-[#f4f5f9] border-slate-300",
+    previewBar: "bg-white border border-slate-200",
+    previewAccent: "bg-gradient-to-r from-violet-600 via-purple-600 to-fuchsia-500",
   },
 ];
 
 export function AppearanceSection({ settings, onUpdateSettings }: AppearanceSectionProps) {
   return (
     <div className="max-w-3xl space-y-6">
-      {/* Tema Aksen */}
+      {/* Tema Tampilan: Default, Dark, Light */}
       <div className="space-y-3">
-        <p className="text-xs font-medium text-white/75">Tema Warna</p>
+        <p className="text-xs font-medium text-white/75">Tema Tampilan</p>
         <div className="grid gap-3 sm:grid-cols-3">
           {THEMES.map((theme) => {
             const active = settings.accentTheme === theme.id;
@@ -42,12 +55,21 @@ export function AppearanceSection({ settings, onUpdateSettings }: AppearanceSect
                 onClick={() => onUpdateSettings({ accentTheme: theme.id })}
                 className={`rounded-2xl border p-4 text-left transition ${
                   active
-                    ? "border-violet-300/50 bg-[#221936]/95 shadow-[0_0_24px_-12px_rgba(167,139,250,0.8)]"
+                    ? "nx-card-active border-violet-300/50 bg-[#221936]/95"
                     : "border-white/[0.06] bg-[#181326]/70 hover:border-violet-300/25"
                 }`}
               >
-                <div className={`mb-3 h-7 w-full rounded-xl bg-gradient-to-r ${theme.swatch}`} />
-                <p className="text-xs font-medium text-white">{theme.label}</p>
+                {/* Mini UI preview card */}
+                <div className={`mb-3 space-y-1.5 rounded-xl border p-2.5 ${theme.previewBg}`}>
+                  <div className={`h-2.5 w-2/3 rounded-full ${theme.previewAccent}`} />
+                  <div className={`h-5 w-full rounded-lg ${theme.previewBar}`} />
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-medium text-white">{theme.label}</p>
+                  {active && (
+                    <span className="h-2 w-2 shrink-0 rounded-full bg-violet-400 shadow-[0_0_8px_rgba(167,139,250,0.9)]" />
+                  )}
+                </div>
                 <p className="mt-1 text-[11px] leading-snug text-white/45">{theme.desc}</p>
               </button>
             );

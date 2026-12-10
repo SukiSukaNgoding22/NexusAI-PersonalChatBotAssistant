@@ -37,6 +37,7 @@ export const DEFAULT_USER_PROFILE: UserProfileData = {
   confirmBeforeDelete: true,
   maskHistoryPreview: false,
   proxyAuthEnabled: false,
+  proxyAuthToken: "",
 };
 
 function mergeProfile(raw: Partial<UserProfileData> | null): UserProfileData {

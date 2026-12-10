@@ -34,4 +34,5 @@ export interface UserProfileData {
   confirmBeforeDelete: boolean;
   maskHistoryPreview: boolean;
   proxyAuthEnabled: boolean;
+  proxyAuthToken: string;
 }

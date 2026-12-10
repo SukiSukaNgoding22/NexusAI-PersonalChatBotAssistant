@@ -3,11 +3,17 @@ import { ChatInput } from "@/features/chat/components/ChatInput";
 import { HistorySidebar } from "@/features/chat/components/HistorySidebar";
 import { MessageBubble } from "@/features/chat/components/MessageBubble";
 import type { ChatThread } from "@/types/chat";
+import type { AssistantSettings } from "@/types/settings";
+import type { UserProfileData } from "@/types/user";
 
 interface ChatPageProps {
   userName: string;
+  settings: AssistantSettings;
+  profile: UserProfileData;
   historyOpen: boolean;
+  mobileHistoryOpen: boolean;
   onToggleHistory: () => void;
+  onCloseMobileHistory: () => void;
   onCloseChat: () => void;
   threads: ChatThread[];
   activeThread: ChatThread | null;
@@ -24,8 +30,12 @@ interface ChatPageProps {
 
 export function ChatPage({
   userName,
+  settings,
+  profile,
   historyOpen,
+  mobileHistoryOpen,
   onToggleHistory,
+  onCloseMobileHistory,
   onCloseChat,
   threads,
   activeThread,
@@ -41,14 +51,17 @@ export function ChatPage({
 }: ChatPageProps) {
   const bottomRef = useRef<HTMLDivElement>(null);
   const messages = activeThread?.messages ?? [];
+  const listSpacing = settings.chatDensity === "compact" ? "space-y-3.5" : "space-y-6";
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages.length, isLoading]);
+    bottomRef.current?.scrollIntoView({
+      behavior: settings.reduceMotion ? "auto" : "smooth",
+    });
+  }, [messages.length, isLoading, settings.reduceMotion]);
 
   return (
     <section className="nx-panel-in relative z-10 flex h-full w-full gap-4 pt-[96px] pr-5 pb-5 pl-[100px]">
-      {/* Panel History (collapsible dengan transisi lebar halus) */}
+      {/* Desktop History sidebar (collapsible) */}
       <div
         className={`hidden h-full shrink-0 overflow-hidden transition-all duration-300 ease-out md:block ${
           historyOpen ? "w-[250px] xl:w-[285px] opacity-100" : "w-0 opacity-0"
@@ -59,6 +72,8 @@ export function ChatPage({
             threads={threads}
             activeThreadId={activeThread?.id ?? null}
             searchQuery={searchQuery}
+            confirmBeforeDelete={profile.confirmBeforeDelete}
+            maskPreview={profile.maskHistoryPreview}
             onSearchChange={onSearchChange}
             onSelectThread={onSelectThread}
             onDeleteThread={onDeleteThread}
@@ -66,16 +81,43 @@ export function ChatPage({
         </div>
       </div>
 
+      {/* Mobile slide-over drawer History (< md) */}
+      {mobileHistoryOpen && (
+        <div className="fixed inset-0 z-40 flex md:hidden">
+          <button
+            type="button"
+            aria-label="Tutup drawer History"
+            onClick={onCloseMobileHistory}
+            className="absolute inset-0 bg-black/60 backdrop-blur-xs"
+          />
+          <div className="relative z-10 h-full w-[290px] max-w-[82vw] p-3">
+            <HistorySidebar
+              threads={threads}
+              activeThreadId={activeThread?.id ?? null}
+              searchQuery={searchQuery}
+              confirmBeforeDelete={profile.confirmBeforeDelete}
+              maskPreview={profile.maskHistoryPreview}
+              onSearchChange={onSearchChange}
+              onSelectThread={(id) => {
+                onSelectThread(id);
+                onCloseMobileHistory();
+              }}
+              onDeleteThread={onDeleteThread}
+            />
+          </div>
+        </div>
+      )}
+
       {/* Panel Chat Utama */}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-[24px] border border-violet-200/[0.09] bg-[#100d1a]/88 backdrop-blur-2xl shadow-[0_18px_50px_-14px_rgba(0,0,0,0.85)]">
         {/* Header dalam panel Chat */}
         <div className="flex items-center justify-between border-b border-white/[0.07] px-6 py-4">
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
               onClick={onToggleHistory}
               aria-label="Toggle History"
-              className="flex h-8 w-8 items-center justify-center rounded-full text-white/65 transition hover:bg-white/10 hover:text-white"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white/65 transition hover:bg-white/10 hover:text-white"
             >
               <svg
                 viewBox="0 0 24 24"
@@ -101,7 +143,7 @@ export function ChatPage({
             onClick={onCloseChat}
             aria-label="Kembali ke Home"
             title="Kembali ke Home"
-            className="flex h-8 w-8 items-center justify-center rounded-full text-white/55 transition hover:bg-white/10 hover:text-white"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white/55 transition hover:bg-white/10 hover:text-white"
           >
             <svg
               viewBox="0 0 24 24"
@@ -119,7 +161,7 @@ export function ChatPage({
         </div>
 
         {/* Area Pesan */}
-        <div className="nx-scroll flex-1 space-y-6 overflow-y-auto px-6 py-6 sm:px-8">
+        <div className={`nx-scroll flex-1 overflow-y-auto px-5 py-6 sm:px-8 ${listSpacing}`}>
           {messages.length === 0 && (
             <div className="flex h-full flex-col items-center justify-center text-center">
               <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-violet-400/25 bg-violet-500/15 text-violet-300 shadow-[0_0_28px_-6px_rgba(167,139,250,0.65)]">
@@ -142,6 +184,10 @@ export function ChatPage({
               key={msg.id}
               message={msg}
               userName={userName}
+              avatarStyle={profile.avatarStyle}
+              density={settings.chatDensity}
+              fontSize={settings.fontSize}
+              showTimestamps={settings.showTimestamps}
               onFeedback={onFeedback}
               onBookmark={onBookmark}
             />
@@ -152,7 +198,10 @@ export function ChatPage({
               <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-violet-300/35 bg-gradient-to-br from-violet-500/35 via-purple-600/35 to-fuchsia-500/30 text-violet-200">
                 <span className="h-2 w-2 animate-ping rounded-full bg-violet-300" />
               </div>
-              <div className="rounded-2xl rounded-tl-sm border border-violet-200/[0.08] bg-[#181326]/90 px-5 py-3.5 text-sm text-violet-200/75">
+              <div
+                style={{ backgroundColor: "var(--nx-ai-bubble)" }}
+                className="rounded-2xl rounded-tl-sm border border-violet-200/[0.08] px-5 py-3.5 text-sm text-violet-200/75"
+              >
                 Nexus is thinking...
               </div>
             </div>

@@ -18,7 +18,7 @@ export type ProviderId =
 
 export type ChatDensity = "comfortable" | "compact";
 export type FontSizeOption = "sm" | "base" | "lg";
-export type AccentTheme = "violet" | "fuchsia" | "obsidian";
+export type AccentTheme = "default" | "dark" | "light";
 
 export interface ProviderConfig {
   id: ProviderId;

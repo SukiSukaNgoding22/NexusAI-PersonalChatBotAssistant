@@ -1,6 +1,7 @@
 import cors from "cors";
 import express from "express";
 import { env } from "./config/env.js";
+import { proxyAuth } from "./middleware/auth.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 import { getActiveProviderId } from "./providers/store.js";
 import { chatRouter } from "./routes/chat.js";
@@ -13,8 +14,8 @@ app.use(cors({ origin: env.corsOrigin }));
 app.use(express.json({ limit: "2mb" }));
 
 app.use("/api/health", healthRouter);
-app.use("/api/providers", providersRouter);
-app.use("/api/chat", chatRouter);
+app.use("/api/providers", proxyAuth, providersRouter);
+app.use("/api/chat", proxyAuth, chatRouter);
 
 app.use(errorHandler);
 

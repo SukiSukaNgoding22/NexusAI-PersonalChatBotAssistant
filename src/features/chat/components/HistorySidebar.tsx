@@ -5,6 +5,8 @@ interface HistorySidebarProps {
   threads: ChatThread[];
   activeThreadId: string | null;
   searchQuery: string;
+  confirmBeforeDelete?: boolean;
+  maskPreview?: boolean;
   onSearchChange: (value: string) => void;
   onSelectThread: (id: string) => void;
   onDeleteThread: (id: string) => void;
@@ -73,16 +75,32 @@ export function HistorySidebar({
   threads,
   activeThreadId,
   searchQuery,
+  confirmBeforeDelete = true,
+  maskPreview = false,
   onSearchChange,
   onSelectThread,
   onDeleteThread,
 }: HistorySidebarProps) {
   const [searchOpen, setSearchOpen] = useState(false);
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
 
   const todayThreads = threads.filter((t) => isToday(t.updatedAt));
   const earlierThreads = threads.filter((t) => !isToday(t.updatedAt));
   const featured = todayThreads[0] ?? null;
   const restToday = todayThreads.slice(1);
+
+  const handleRequestDelete = (id: string) => {
+    if (!confirmBeforeDelete) {
+      onDeleteThread(id);
+      return;
+    }
+    if (pendingDeleteId === id) {
+      onDeleteThread(id);
+      setPendingDeleteId(null);
+    } else {
+      setPendingDeleteId(id);
+    }
+  };
 
   return (
     <aside className="flex h-full w-full flex-col overflow-hidden rounded-[24px] border border-violet-200/[0.09] bg-[#100d1a]/88 p-5 backdrop-blur-2xl shadow-[0_18px_50px_-14px_rgba(0,0,0,0.85)]">
@@ -138,10 +156,13 @@ export function HistorySidebar({
           <div className="space-y-2.5">
             <p className="text-[11px] font-medium tracking-wide text-white/45">Today</p>
 
-            {/* Kartu utama (featured card seperti di referensi) */}
+            {/* Kartu utama (featured card) */}
             {featured && (
               <div
-                onClick={() => onSelectThread(featured.id)}
+                onClick={() => {
+                  setPendingDeleteId(null);
+                  onSelectThread(featured.id);
+                }}
                 role="button"
                 tabIndex={0}
                 onKeyDown={(e) => {
@@ -149,8 +170,8 @@ export function HistorySidebar({
                 }}
                 className={`group relative cursor-pointer overflow-hidden rounded-2xl border p-3.5 transition ${
                   featured.id === activeThreadId
-                    ? "border-violet-300/45 bg-gradient-to-b from-[#231938]/95 to-[#181226]/95 shadow-[0_0_24px_-10px_rgba(167,139,250,0.75)]"
-                    : "border-white/[0.06] bg-[#181326]/75 hover:border-violet-300/20 hover:bg-[#201833]/85"
+                    ? "nx-card-active border-violet-300/45 bg-[#221936]/95"
+                    : "border-white/[0.06] bg-[#181326]/75 hover:border-violet-300/20"
                 }`}
               >
                 <div className="mb-3 flex h-16 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500/20 via-purple-500/15 to-fuchsia-500/20">
@@ -164,7 +185,11 @@ export function HistorySidebar({
                   >
                     {CATEGORY_BADGES[featured.category].icon}
                   </span>
-                  <span className="line-clamp-2 flex-1 text-xs font-medium leading-snug text-white/90">
+                  <span
+                    className={`line-clamp-2 flex-1 text-xs font-medium leading-snug text-white/90 transition ${
+                      maskPreview ? "blur-[4px] group-hover:blur-0" : ""
+                    }`}
+                  >
                     {featured.title}
                   </span>
                   <button
@@ -172,15 +197,23 @@ export function HistorySidebar({
                     aria-label="Hapus percakapan"
                     onClick={(e) => {
                       e.stopPropagation();
-                      onDeleteThread(featured.id);
+                      handleRequestDelete(featured.id);
                     }}
-                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-white/40 opacity-0 transition hover:bg-white/10 hover:text-rose-300 group-hover:opacity-100"
+                    className={`shrink-0 rounded-full transition ${
+                      pendingDeleteId === featured.id
+                        ? "bg-rose-500/85 px-2 py-0.5 text-[10px] font-medium text-white opacity-100"
+                        : "flex h-6 w-6 items-center justify-center text-white/40 opacity-0 hover:bg-white/10 hover:text-rose-300 group-hover:opacity-100"
+                    }`}
                   >
-                    <svg viewBox="0 0 24 24" fill="currentColor" className="h-3.5 w-3.5">
-                      <circle cx="5" cy="12" r="1.7" />
-                      <circle cx="12" cy="12" r="1.7" />
-                      <circle cx="19" cy="12" r="1.7" />
-                    </svg>
+                    {pendingDeleteId === featured.id ? (
+                      "Hapus?"
+                    ) : (
+                      <svg viewBox="0 0 24 24" fill="currentColor" className="h-3.5 w-3.5">
+                        <circle cx="5" cy="12" r="1.7" />
+                        <circle cx="12" cy="12" r="1.7" />
+                        <circle cx="19" cy="12" r="1.7" />
+                      </svg>
+                    )}
                   </button>
                 </div>
               </div>
@@ -191,8 +224,13 @@ export function HistorySidebar({
                 key={thread.id}
                 thread={thread}
                 isActive={thread.id === activeThreadId}
-                onSelect={() => onSelectThread(thread.id)}
-                onDelete={() => onDeleteThread(thread.id)}
+                maskPreview={maskPreview}
+                isConfirmingDelete={pendingDeleteId === thread.id}
+                onSelect={() => {
+                  setPendingDeleteId(null);
+                  onSelectThread(thread.id);
+                }}
+                onDelete={() => handleRequestDelete(thread.id)}
               />
             ))}
           </div>
@@ -206,8 +244,13 @@ export function HistorySidebar({
                 key={thread.id}
                 thread={thread}
                 isActive={thread.id === activeThreadId}
-                onSelect={() => onSelectThread(thread.id)}
-                onDelete={() => onDeleteThread(thread.id)}
+                maskPreview={maskPreview}
+                isConfirmingDelete={pendingDeleteId === thread.id}
+                onSelect={() => {
+                  setPendingDeleteId(null);
+                  onSelectThread(thread.id);
+                }}
+                onDelete={() => handleRequestDelete(thread.id)}
               />
             ))}
           </div>
@@ -224,11 +267,20 @@ export function HistorySidebar({
 interface ThreadRowProps {
   thread: ChatThread;
   isActive: boolean;
+  maskPreview: boolean;
+  isConfirmingDelete: boolean;
   onSelect: () => void;
   onDelete: () => void;
 }
 
-function ThreadRow({ thread, isActive, onSelect, onDelete }: ThreadRowProps) {
+function ThreadRow({
+  thread,
+  isActive,
+  maskPreview,
+  isConfirmingDelete,
+  onSelect,
+  onDelete,
+}: ThreadRowProps) {
   const badge = CATEGORY_BADGES[thread.category];
 
   return (
@@ -241,8 +293,8 @@ function ThreadRow({ thread, isActive, onSelect, onDelete }: ThreadRowProps) {
       }}
       className={`group flex cursor-pointer items-center gap-2.5 rounded-2xl border px-3 py-2.5 transition ${
         isActive
-          ? "border-violet-300/45 bg-[#221936]/95 text-white shadow-[0_0_20px_-10px_rgba(167,139,250,0.75)]"
-          : "border-white/[0.05] bg-[#181326]/70 text-white/80 hover:border-violet-300/20 hover:bg-[#201833]/85 hover:text-white"
+          ? "nx-card-active border-violet-300/45 bg-[#221936]/95 text-white"
+          : "border-white/[0.05] bg-[#181326]/70 text-white/80 hover:border-violet-300/20 hover:text-white"
       }`}
     >
       <span
@@ -250,22 +302,36 @@ function ThreadRow({ thread, isActive, onSelect, onDelete }: ThreadRowProps) {
       >
         {badge.icon}
       </span>
-      <span className="line-clamp-2 flex-1 text-xs leading-snug">{thread.title}</span>
+      <span
+        className={`line-clamp-2 flex-1 text-xs leading-snug transition ${
+          maskPreview ? "blur-[4px] group-hover:blur-0" : ""
+        }`}
+      >
+        {thread.title}
+      </span>
       <button
         type="button"
         aria-label="Hapus percakapan"
-        title="Hapus percakapan"
+        title={isConfirmingDelete ? "Klik lagi untuk hapus" : "Hapus percakapan"}
         onClick={(e) => {
           e.stopPropagation();
           onDelete();
         }}
-        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-white/35 opacity-0 transition hover:bg-white/10 hover:text-rose-300 group-hover:opacity-100"
+        className={`shrink-0 rounded-full transition ${
+          isConfirmingDelete
+            ? "bg-rose-500/85 px-2 py-0.5 text-[10px] font-medium text-white opacity-100"
+            : "flex h-6 w-6 items-center justify-center text-white/35 opacity-0 hover:bg-white/10 hover:text-rose-300 group-hover:opacity-100"
+        }`}
       >
-        <svg viewBox="0 0 24 24" fill="currentColor" className="h-3.5 w-3.5">
-          <circle cx="5" cy="12" r="1.7" />
-          <circle cx="12" cy="12" r="1.7" />
-          <circle cx="19" cy="12" r="1.7" />
-        </svg>
+        {isConfirmingDelete ? (
+          "Hapus?"
+        ) : (
+          <svg viewBox="0 0 24 24" fill="currentColor" className="h-3.5 w-3.5">
+            <circle cx="5" cy="12" r="1.7" />
+            <circle cx="12" cy="12" r="1.7" />
+            <circle cx="19" cy="12" r="1.7" />
+          </svg>
+        )}
       </button>
     </div>
   );

@@ -26,6 +26,25 @@ async function parseError(res: Response): Promise<string> {
   }
 }
 
+function buildHeaders(extra?: Record<string, string>): Record<string, string> {
+  const headers: Record<string, string> = { ...extra };
+  try {
+    const raw = window.localStorage.getItem("nexus.user.v1");
+    if (raw) {
+      const parsed = JSON.parse(raw) as {
+        proxyAuthEnabled?: boolean;
+        proxyAuthToken?: string;
+      };
+      if (parsed.proxyAuthEnabled && parsed.proxyAuthToken?.trim()) {
+        headers["X-Nexus-Token"] = parsed.proxyAuthToken.trim();
+      }
+    }
+  } catch {
+    // Abaikan jika localStorage tidak tersedia
+  }
+  return headers;
+}
+
 export async function sendChatMessage(
   payload: ChatRequestPayload,
   baseUrl?: string,
@@ -33,7 +52,7 @@ export async function sendChatMessage(
 ): Promise<ChatResponsePayload> {
   const response = await fetch(`${resolveBase(baseUrl)}/chat`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: buildHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify(payload),
     signal,
   });
@@ -56,7 +75,7 @@ export async function generateChatTitle(
 ): Promise<ChatTitleResponse> {
   const response = await fetch(`${resolveBase(baseUrl)}/chat/title`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: buildHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify(payload),
   });
 
@@ -75,7 +94,9 @@ export interface ProvidersListResponse {
 export async function fetchProvidersFromServer(
   baseUrl?: string
 ): Promise<ProvidersListResponse> {
-  const res = await fetch(`${resolveBase(baseUrl)}/providers`);
+  const res = await fetch(`${resolveBase(baseUrl)}/providers`, {
+    headers: buildHeaders(),
+  });
   if (!res.ok) throw new Error(await parseError(res));
   return (await res.json()) as ProvidersListResponse;
 }
@@ -93,7 +114,7 @@ export async function saveProviderOnServer(
 ): Promise<ProvidersListResponse & { provider: ProviderConfig }> {
   const res = await fetch(`${resolveBase(baseUrl)}/providers/${id}`, {
     method: "PUT",
-    headers: { "Content-Type": "application/json" },
+    headers: buildHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify(patch),
   });
   if (!res.ok) throw new Error(await parseError(res));
@@ -106,7 +127,7 @@ export async function setActiveProviderOnServer(
 ): Promise<ProvidersListResponse> {
   const res = await fetch(`${resolveBase(baseUrl)}/providers/active`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: buildHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify({ provider }),
   });
   if (!res.ok) throw new Error(await parseError(res));
@@ -119,6 +140,7 @@ export async function deleteProviderKeyOnServer(
 ): Promise<ProvidersListResponse & { provider: ProviderConfig }> {
   const res = await fetch(`${resolveBase(baseUrl)}/providers/${id}/key`, {
     method: "DELETE",
+    headers: buildHeaders(),
   });
   if (!res.ok) throw new Error(await parseError(res));
   return (await res.json()) as ProvidersListResponse & { provider: ProviderConfig };
@@ -131,7 +153,7 @@ export async function testProviderOnServer(
 ): Promise<ProviderTestResult> {
   const res = await fetch(`${resolveBase(baseUrl)}/providers/${id}/test`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: buildHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify(override ?? {}),
   });
   if (!res.ok) throw new Error(await parseError(res));

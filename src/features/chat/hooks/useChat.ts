@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { generateChatTitle, sendChatMessage } from "@/services/ai/client";
 import { loadFromStorage, saveToStorage } from "@/services/storage/localStorage";
 import type { ChatMessage, ChatThread } from "@/types/chat";
@@ -86,29 +86,85 @@ function composeSystemPrompt(
   if (settings.systemPrompt.trim()) {
     parts.push(settings.systemPrompt.trim());
   }
-  if (profile && settings.sendContextMemory && profile.personalFacts.length > 0) {
-    const facts = profile.personalFacts.map((f) => `- ${f.text}`).join("\n");
-    parts.push(`User context & preferences:\n${facts}`);
+
+  if (profile) {
+    const prefLines: string[] = [];
+    if (profile.language === "id") {
+      prefLines.push("Utamakan menjawab dalam Bahasa Indonesia yang natural.");
+    } else if (profile.language === "en") {
+      prefLines.push("Respond primarily in clear English.");
+    }
+
+    const toneInstructions: Record<UserProfileData["tone"], string> = {
+      concise: "Gaya jawaban: ringkas, jelas, dan langsung ke inti.",
+      casual: "Gaya jawaban: santai, hangat, dan natural seperti teman diskusi.",
+      professional: "Gaya jawaban: profesional, terstruktur, dan formal.",
+      detailed: "Gaya jawaban: detail, edukatif, dan menjelaskan konteks langkah demi langkah.",
+    };
+    prefLines.push(toneInstructions[profile.tone]);
+
+    if (profile.answerFormat === "bullets") {
+      prefLines.push("Gunakan format poin-poin ringkas jika memungkinkan.");
+    } else if (profile.answerFormat === "step-by-step") {
+      prefLines.push("Susun jawaban secara bertahap (step-by-step).");
+    }
+
+    if (profile.role.trim() || profile.bio.trim()) {
+      prefLines.push(
+        `Profil user (${profile.displayName || "user"}): ${[profile.role.trim(), profile.bio.trim()]
+          .filter(Boolean)
+          .join(" — ")}`
+      );
+    }
+
+    if (prefLines.length > 0) {
+      parts.push(`Communication preferences:\n- ${prefLines.join("\n- ")}`);
+    }
+
+    if (settings.sendContextMemory && profile.personalFacts.length > 0) {
+      const facts = profile.personalFacts.map((f) => `- ${f.text}`).join("\n");
+      parts.push(`Personal memory & facts:\n${facts}`);
+    }
   }
+
   return parts.join("\n\n");
 }
 
 export function useChat(settings: AssistantSettings, profile?: UserProfileData) {
   const [threads, setThreads] = useState<ChatThread[]>(() =>
-    loadFromStorage(THREADS_KEY, createInitialThreads())
+    settings.saveHistoryLocally
+      ? loadFromStorage(THREADS_KEY, createInitialThreads())
+      : createInitialThreads()
   );
   const [activeThreadId, setActiveThreadId] = useState<string>(() => threads[0]?.id ?? "");
   const [searchQuery, setSearchQuery] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const persistThreads = useCallback((updater: (prev: ChatThread[]) => ChatThread[]) => {
-    setThreads((prev) => {
-      const next = updater(prev);
-      saveToStorage(THREADS_KEY, next);
-      return next;
-    });
-  }, []);
+  useEffect(() => {
+    if (!settings.saveHistoryLocally) {
+      try {
+        window.localStorage.removeItem(THREADS_KEY);
+      } catch {
+        // Abaikan
+      }
+    } else {
+      saveToStorage(THREADS_KEY, threads);
+    }
+  }, [settings.saveHistoryLocally, threads]);
+
+  const persistThreads = useCallback(
+    (updater: (prev: ChatThread[]) => ChatThread[]) => {
+      setThreads((prev) => {
+        const next = updater(prev);
+        if (settings.saveHistoryLocally) {
+          saveToStorage(THREADS_KEY, next);
+        }
+        return next;
+      });
+    },
+    [settings.saveHistoryLocally]
+  );
 
   const activeThread = useMemo(
     () => threads.find((t) => t.id === activeThreadId) ?? threads[0] ?? null,

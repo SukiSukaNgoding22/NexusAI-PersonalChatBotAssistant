@@ -127,7 +127,7 @@ export const DEFAULT_SETTINGS: AssistantSettings = {
   maxTokens: 2048,
   streamResponse: true,
 
-  accentTheme: "violet",
+  accentTheme: "default",
   chatDensity: "comfortable",
   fontSize: "base",
   showTimestamps: false,
@@ -154,9 +154,18 @@ function mergeSettings(raw: Partial<AssistantSettings> | null): AssistantSetting
       ? raw.activeProvider
       : DEFAULT_SETTINGS.activeProvider;
 
+  const rawTheme = raw.accentTheme as string | undefined;
+  const normalizedTheme: AssistantSettings["accentTheme"] =
+    rawTheme === "dark" || rawTheme === "obsidian"
+      ? "dark"
+      : rawTheme === "light"
+        ? "light"
+        : "default";
+
   return {
     ...DEFAULT_SETTINGS,
     ...raw,
+    accentTheme: normalizedTheme,
     activeProvider,
     providers: mergedProviders,
     favoriteModels: Array.isArray(raw.favoriteModels)
