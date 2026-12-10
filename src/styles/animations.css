@@ -1,0 +1,145 @@
+@keyframes nx-breathe {
+  0%,
+  100% {
+    opacity: 0.8;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.025);
+  }
+}
+
+@keyframes nx-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes nx-reveal {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes nx-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.nx-breathe {
+  animation: nx-breathe 9s ease-in-out infinite;
+}
+
+.nx-rise {
+  opacity: 0;
+  animation: nx-rise 1.1s cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
+}
+
+.nx-reveal {
+  opacity: 0;
+  animation: nx-reveal 2.4s ease-out forwards;
+}
+
+.nx-panel-in {
+  animation: nx-panel-in 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.nx-root {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: #08070d;
+  isolation: isolate;
+}
+
+.nx-hole {
+  --S: min(110vh, 80vw);
+  position: absolute;
+  left: 72%;
+  top: 42%;
+  width: var(--S);
+  height: var(--S);
+  margin: calc(var(--S) / -2) 0 0 calc(var(--S) / -2);
+}
+
+@media (max-width: 767px) {
+  .nx-hole {
+    --S: 130vw;
+    left: 62%;
+    top: 30%;
+  }
+}
+
+.nx-hole > div {
+  position: absolute;
+  border-radius: 50%;
+}
+
+.nx-amb {
+  inset: 0;
+  background: radial-gradient(
+    closest-side,
+    rgba(255, 215, 160, 0.4),
+    rgba(255, 150, 75, 0.2) 35%,
+    rgba(124, 58, 237, 0.12) 60%,
+    transparent 82%
+  );
+}
+
+.nx-scrim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.8), rgba(0, 0, 0, 0.2) 45%, rgba(0, 0, 0, 0.85));
+}
+
+@media (min-width: 768px) {
+  .nx-scrim {
+    background: linear-gradient(to right, #000 0, rgba(0, 0, 0, 0.6) 28%, transparent 62%);
+  }
+}
+
+/* Custom dark scrollbar untuk History & Chat panel */
+.nx-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+
+.nx-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.nx-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.18);
+  border-radius: 999px;
+}
+
+.nx-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(167, 139, 250, 0.35);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nx-breathe {
+    animation: none;
+  }
+  .nx-rise,
+  .nx-reveal,
+  .nx-panel-in {
+    animation: none;
+    opacity: 1;
+  }
+}
