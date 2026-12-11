@@ -6,6 +6,15 @@ import {
   streamChatMessage,
   webSearchTool,
 } from "@/services/ai/client";
+import {
+  buildFallbackSummary,
+  calculateThreadContextStats,
+  formatTokenCount,
+} from "@/services/ai/context";
+import {
+  formatKnowledgeContext,
+  retrieveRelevantKnowledge,
+} from "@/services/knowledge";
 import { detectMemoryCandidate } from "@/services/memory";
 import { idbDelete, idbGet, idbSet } from "@/services/storage/indexedDb";
 import { loadFromStorage } from "@/services/storage/localStorage";
@@ -14,7 +23,10 @@ import {
   parseAssistantDirectives,
   TOOL_SYSTEM_INSTRUCTIONS,
 } from "@/services/tools";
+import { BUILTIN_PERSONAS } from "@/store/personaStore";
 import type { ChatMessage, ChatThread, MessageAttachment } from "@/types/chat";
+import type { KnowledgeDoc } from "@/types/knowledge";
+import type { AssistantPersona } from "@/types/persona";
 import type { AssistantSettings } from "@/types/settings";
 import type { UserProfileData } from "@/types/user";
 
@@ -95,11 +107,18 @@ function createInitialThreads(): ChatThread[] {
 function composeSystemPrompt(
   settings: AssistantSettings,
   profile?: UserProfileData,
-  extraToolContext?: string
+  extraToolContext?: string,
+  persona?: AssistantPersona,
+  contextSummary?: string
 ): string {
   const parts: string[] = [];
-  if (settings.systemPrompt.trim()) {
-    parts.push(settings.systemPrompt.trim());
+  const basePrompt =
+    persona && persona.id !== "general" && persona.systemPrompt.trim()
+      ? persona.systemPrompt.trim()
+      : settings.systemPrompt.trim();
+
+  if (basePrompt) {
+    parts.push(basePrompt);
   }
 
   parts.push(TOOL_SYSTEM_INSTRUCTIONS);
@@ -144,6 +163,10 @@ function composeSystemPrompt(
     }
   }
 
+  if (contextSummary?.trim()) {
+    parts.push(`Ringkasan konteks percakapan sebelumnya:\n${contextSummary.trim()}`);
+  }
+
   if (extraToolContext?.trim()) {
     parts.push(extraToolContext.trim());
   }
@@ -159,13 +182,17 @@ interface AssistantActionCallbacks {
 export function useChat(
   settings: AssistantSettings,
   profile?: UserProfileData,
-  actions?: AssistantActionCallbacks
+  actions?: AssistantActionCallbacks,
+  personas: AssistantPersona[] = BUILTIN_PERSONAS,
+  defaultPersonaId = "general",
+  knowledgeDocs: KnowledgeDoc[] = []
 ) {
   const [threads, setThreads] = useState<ChatThread[]>(() => createInitialThreads());
   const [hydrated, setHydrated] = useState(false);
   const [activeThreadId, setActiveThreadId] = useState<string>("welcome-thread");
   const [searchQuery, setSearchQuery] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [isSummarizing, setIsSummarizing] = useState(false);
   const [toolStatus, setToolStatus] = useState<string | null>(null);
   const [actionToast, setActionToast] = useState<string | null>(null);
   const [memorySuggestion, setMemorySuggestion] = useState<string | null>(null);
@@ -266,6 +293,40 @@ export function useChat(
     [threads, activeThreadId]
   );
 
+  const resolvePersona = useCallback(
+    (personaId?: string): AssistantPersona => {
+      const targetId = personaId || defaultPersonaId;
+      return (
+        personas.find((p) => p.id === targetId) ??
+        personas.find((p) => p.id === defaultPersonaId) ??
+        personas[0] ??
+        BUILTIN_PERSONAS[0]
+      );
+    },
+    [defaultPersonaId, personas]
+  );
+
+  const activePersona = useMemo(
+    () => resolvePersona(activeThread?.personaId),
+    [activeThread?.personaId, resolvePersona]
+  );
+
+  const contextStats = useMemo(() => {
+    const sysPrompt = composeSystemPrompt(
+      settings,
+      profile,
+      undefined,
+      activePersona,
+      undefined
+    );
+    return calculateThreadContextStats({
+      messages: activeThread?.messages ?? [],
+      systemPrompt: sysPrompt,
+      contextSummary: activeThread?.contextSummary,
+      model: settings.model,
+    });
+  }, [activePersona, activeThread?.contextSummary, activeThread?.messages, profile, settings]);
+
   const filteredThreads = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const list = q
@@ -290,19 +351,48 @@ export function useChat(
     setToolStatus(null);
   }, []);
 
-  const createNewChat = useCallback(() => {
-    stop();
-    const newThread: ChatThread = {
-      id: crypto.randomUUID(),
-      title: "New Chat",
-      category: "general",
-      updatedAt: Date.now(),
-      messages: [],
-    };
-    persistThreads((prev) => [newThread, ...prev]);
-    setActiveThreadId(newThread.id);
-    setError(null);
-  }, [persistThreads, stop]);
+  const createNewChat = useCallback(
+    (personaId?: string) => {
+      stop();
+      const newThread: ChatThread = {
+        id: crypto.randomUUID(),
+        title: "New Chat",
+        category: "general",
+        personaId: personaId ?? defaultPersonaId,
+        updatedAt: Date.now(),
+        messages: [],
+      };
+      persistThreads((prev) => [newThread, ...prev]);
+      setActiveThreadId(newThread.id);
+      setError(null);
+    },
+    [defaultPersonaId, persistThreads, stop]
+  );
+
+  const setThreadPersona = useCallback(
+    (personaId: string) => {
+      if (!activeThread) return;
+      const targetId = activeThread.id;
+      const picked = resolvePersona(personaId);
+      persistThreads((prev) =>
+        prev.map((t) => (t.id === targetId ? { ...t, personaId: picked.id } : t))
+      );
+      showToast(`Persona aktif: ${picked.name}`);
+    },
+    [activeThread, persistThreads, resolvePersona, showToast]
+  );
+
+  const clearContextSummary = useCallback(
+    (targetThreadId?: string) => {
+      const targetId = targetThreadId ?? activeThread?.id;
+      if (!targetId) return;
+      persistThreads((prev) =>
+        prev.map((t) => (t.id === targetId ? { ...t, contextSummary: undefined } : t))
+      );
+      showToast("Ringkasan konteks dihapus.");
+    },
+    [activeThread, persistThreads, showToast]
+  );
 
   const selectThread = useCallback(
     (id: string) => {
@@ -443,7 +533,13 @@ export function useChat(
       threadId: string,
       currentTitle: string,
       historyMessages: ChatMessage[],
-      options?: { forceTitleRefresh?: boolean; webSearch?: boolean; searchQuery?: string }
+      options?: {
+        forceTitleRefresh?: boolean;
+        webSearch?: boolean;
+        searchQuery?: string;
+        personaId?: string;
+        contextSummary?: string;
+      }
     ) => {
       const controller = new AbortController();
       abortRef.current = controller;
@@ -489,6 +585,14 @@ export function useChat(
           }
         }
 
+        // Cocokkan Knowledge Base lokal secara otomatis jika ada dokumen aktif yang relevan
+        if (knowledgeDocs.length > 0 && lastUserText.trim()) {
+          const kbMatches = retrieveRelevantKnowledge(lastUserText, knowledgeDocs);
+          if (kbMatches.length > 0) {
+            toolBlocks.push(formatKnowledgeContext(kbMatches));
+          }
+        }
+
         extraToolContext = toolBlocks.join("\n\n");
       } catch {
         // Kegagalan tool tidak memblokir chat utama
@@ -501,6 +605,10 @@ export function useChat(
         return;
       }
 
+      const persona = resolvePersona(options?.personaId);
+      const effectiveTemp =
+        persona.id !== "general" ? persona.temperature : settings.temperature;
+
       const payload = {
         provider: settings.activeProvider,
         messages: historyMessages.map(({ role, content, attachments }) => ({
@@ -509,8 +617,14 @@ export function useChat(
           ...(attachments && attachments.length > 0 ? { attachments } : {}),
         })),
         model: settings.model,
-        systemPrompt: composeSystemPrompt(settings, profile, extraToolContext),
-        temperature: settings.temperature,
+        systemPrompt: composeSystemPrompt(
+          settings,
+          profile,
+          extraToolContext,
+          persona,
+          options?.contextSummary
+        ),
+        temperature: effectiveTemp,
         maxTokens: settings.maxTokens,
       };
 
@@ -732,7 +846,7 @@ export function useChat(
         setToolStatus(null);
       }
     },
-    [actions, persistThreads, profile, settings, showToast]
+    [actions, knowledgeDocs, persistThreads, profile, resolvePersona, settings, showToast]
   );
 
   const send = useCallback(
@@ -792,6 +906,7 @@ export function useChat(
           id: crypto.randomUUID(),
           title: "New Chat",
           category: "general",
+          personaId: defaultPersonaId,
           updatedAt: Date.now(),
           messages: [],
         };
@@ -820,9 +935,11 @@ export function useChat(
       await runCompletion(targetThread.id, targetThread.title, nextMessages, {
         webSearch: useWebSearch,
         searchQuery: explicitQuery,
+        personaId: targetThread.personaId,
+        contextSummary: targetThread.contextSummary,
       });
     },
-    [actions, activeThread, isLoading, persistThreads, runCompletion, showToast]
+    [actions, activeThread, defaultPersonaId, isLoading, persistThreads, runCompletion, showToast]
   );
 
   const regenerate = useCallback(
@@ -840,7 +957,10 @@ export function useChat(
         )
       );
 
-      await runCompletion(activeThread.id, activeThread.title, truncated);
+      await runCompletion(activeThread.id, activeThread.title, truncated, {
+        personaId: activeThread.personaId,
+        contextSummary: activeThread.contextSummary,
+      });
     },
     [activeThread, isLoading, persistThreads, runCompletion]
   );
@@ -869,18 +989,107 @@ export function useChat(
 
       await runCompletion(activeThread.id, activeThread.title, truncated, {
         forceTitleRefresh: idx === 0,
+        personaId: activeThread.personaId,
+        contextSummary: activeThread.contextSummary,
       });
     },
     [activeThread, isLoading, persistThreads, runCompletion]
   );
 
+  const summarizeContext = useCallback(async () => {
+    if (!activeThread || isLoading || isSummarizing || activeThread.messages.length < 4) return;
+    const threadId = activeThread.id;
+    const beforeTokens = contextStats.estimatedTokens;
+    const olderMessages = activeThread.messages.slice(0, -2);
+    const recentMessages = activeThread.messages.slice(-2);
+
+    setIsSummarizing(true);
+    try {
+      let summaryText = "";
+      if (settings.activeProvider !== "mock") {
+        const transcript = olderMessages
+          .map((m) => `${m.role === "user" ? "User" : "Assistant"}: ${m.content.slice(0, 600)}`)
+          .join("\n\n");
+        const promptParts = [
+          activeThread.contextSummary
+            ? `Ringkasan sebelumnya:\n${activeThread.contextSummary}`
+            : "",
+          `Transkrip percakapan yang akan diringkas:\n${transcript}`,
+        ].filter(Boolean);
+
+        try {
+          const res = await sendChatMessage(
+            {
+              provider: settings.activeProvider,
+              model: settings.model,
+              temperature: 0.2,
+              maxTokens: 420,
+              systemPrompt:
+                "Ringkas konteks percakapan berikut menjadi 4-7 poin ringkas dan padat berisi fakta, keputusan, kode, dan tujuan user agar percakapan dapat dilanjutkan tanpa kehilangan konteks penting.",
+              messages: [{ role: "user", content: promptParts.join("\n\n") }],
+            },
+            settings.proxyBaseUrl
+          );
+          summaryText = res.reply.trim();
+        } catch {
+          summaryText = "";
+        }
+      }
+
+      if (!summaryText) {
+        summaryText = buildFallbackSummary(olderMessages, activeThread.contextSummary);
+      }
+
+      persistThreads((prev) =>
+        prev.map((t) =>
+          t.id === threadId
+            ? {
+                ...t,
+                contextSummary: summaryText,
+                messages: recentMessages,
+                updatedAt: Date.now(),
+              }
+            : t
+        )
+      );
+
+      const afterStats = calculateThreadContextStats({
+        messages: recentMessages,
+        systemPrompt: composeSystemPrompt(settings, profile, undefined, activePersona),
+        contextSummary: summaryText,
+        model: settings.model,
+      });
+      const saved = Math.max(0, beforeTokens - afterStats.estimatedTokens);
+      showToast(
+        saved > 0
+          ? `Konteks diringkas! Menghemat ~${formatTokenCount(saved)} token.`
+          : "Konteks obrolan berhasil diringkas."
+      );
+    } finally {
+      setIsSummarizing(false);
+    }
+  }, [
+    activePersona,
+    activeThread,
+    contextStats.estimatedTokens,
+    isLoading,
+    isSummarizing,
+    persistThreads,
+    profile,
+    settings,
+    showToast,
+  ]);
+
   return {
     threads: filteredThreads,
     allThreads: threads,
     activeThread,
+    activePersona,
+    contextStats,
     searchQuery,
     setSearchQuery,
     isLoading,
+    isSummarizing,
     toolStatus,
     actionToast,
     memorySuggestion,
@@ -891,6 +1100,9 @@ export function useChat(
     regenerate,
     editAndResend,
     createNewChat,
+    setThreadPersona,
+    summarizeContext,
+    clearContextSummary,
     selectThread,
     pinThread,
     renameThread,

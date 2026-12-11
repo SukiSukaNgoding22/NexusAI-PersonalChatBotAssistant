@@ -35,6 +35,8 @@ export interface ChatThread {
   id: string;
   title: string;
   category: ThreadCategory;
+  personaId?: string;
+  contextSummary?: string;
   pinned?: boolean;
   updatedAt: number;
   messages: ChatMessage[];

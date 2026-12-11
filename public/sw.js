@@ -1,5 +1,5 @@
-// Nexus AI Minimal PWA Service Worker (v2.0.1)
-const CACHE_NAME = "nexus-ai-shell-v2.0.1";
+// Nexus AI Minimal PWA Service Worker (v2.1.0)
+const CACHE_NAME = "nexus-ai-shell-v2.1.0";
 const APP_SHELL_ASSETS = ["/", "/index.html", "/manifest.json", "/nexus-icon.svg"];
 
 self.addEventListener("install", (event) => {

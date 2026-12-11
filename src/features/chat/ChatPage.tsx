@@ -1,10 +1,17 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { PersonaIcon } from "@/components/ui/PersonaIcon";
+import { ArtifactPreviewPanel } from "@/features/chat/components/ArtifactPreviewPanel";
 import { ChatInput } from "@/features/chat/components/ChatInput";
+import { ContextMeter } from "@/features/chat/components/ContextMeter";
 import { HistorySidebar } from "@/features/chat/components/HistorySidebar";
 import { MessageBubble } from "@/features/chat/components/MessageBubble";
 import { NotesDrawer } from "@/features/chat/components/NotesDrawer";
+import { PersonaPicker } from "@/features/chat/components/PersonaPicker";
+import type { ThreadContextStats } from "@/services/ai/context";
+import type { PreviewArtifact } from "@/services/artifacts";
 import type { PersonalNote, PersonalTask } from "@/store/notesStore";
 import type { ChatThread, MessageAttachment } from "@/types/chat";
+import type { AssistantPersona } from "@/types/persona";
 import type { AssistantSettings } from "@/types/settings";
 import type { UserProfileData } from "@/types/user";
 
@@ -28,6 +35,14 @@ interface ChatPageProps {
   onCloseChat: () => void;
   threads: ChatThread[];
   activeThread: ChatThread | null;
+  personas: AssistantPersona[];
+  activePersona: AssistantPersona;
+  contextStats: ThreadContextStats;
+  isSummarizing: boolean;
+  onSelectPersona: (personaId: string) => void;
+  onNewChatWithPersona: (personaId: string) => void;
+  onSummarizeContext: () => void;
+  onClearContextSummary: () => void;
   searchQuery: string;
   onSearchChange: (value: string) => void;
   isLoading: boolean;
@@ -73,6 +88,14 @@ export function ChatPage({
   onCloseChat,
   threads,
   activeThread,
+  personas,
+  activePersona,
+  contextStats,
+  isSummarizing,
+  onSelectPersona,
+  onNewChatWithPersona,
+  onSummarizeContext,
+  onClearContextSummary,
   searchQuery,
   onSearchChange,
   isLoading,
@@ -94,11 +117,16 @@ export function ChatPage({
   onBookmark,
 }: ChatPageProps) {
   const bottomRef = useRef<HTMLDivElement>(null);
+  const [previewArtifact, setPreviewArtifact] = useState<PreviewArtifact | null>(null);
   const messages = activeThread?.messages ?? [];
   const listSpacing = settings.chatDensity === "compact" ? "space-y-3.5" : "space-y-6";
   const lastMsg = messages.at(-1);
   const isStreamingLast = isLoading && settings.streamResponse && lastMsg?.role === "assistant";
   const pendingTasksCount = tasks.filter((t) => !t.done).length;
+
+  useEffect(() => {
+    setPreviewArtifact(null);
+  }, [activeThread?.id]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({
@@ -107,7 +135,7 @@ export function ChatPage({
   }, [messages.length, lastMsg?.content, isLoading, isStreamingLast, settings.reduceMotion]);
 
   return (
-    <section className="relative z-10 flex h-full w-full pt-[84px] pr-3 pb-24 pl-3 sm:pt-[96px] sm:pr-5 sm:pb-5 sm:pl-[100px]">
+    <section className="relative z-10 flex h-full w-full pt-[80px] pr-2.5 pb-[calc(6rem+env(safe-area-inset-bottom))] pl-2.5 sm:pt-[96px] sm:pr-5 sm:pb-5 sm:pl-[100px]">
       {/* Desktop History sidebar — smooth folding-door collapse & expand */}
       <div
         className={`nx-sidebar-in hidden h-full shrink-0 overflow-hidden transition-[width,margin,opacity] duration-[460ms] ease-[cubic-bezier(0.16,1,0.3,1)] md:block ${
@@ -176,10 +204,10 @@ export function ChatPage({
       </div>
 
       {/* Panel Chat Utama */}
-      <div className="nx-main-in flex min-w-0 flex-1 flex-col overflow-hidden rounded-[24px] border border-violet-200/[0.09] bg-[#100d1a]/88 backdrop-blur-2xl shadow-[0_18px_50px_-14px_rgba(0,0,0,0.85)]">
+      <div className="nx-main-in flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[24px] border border-violet-200/[0.09] bg-[#100d1a]/88 backdrop-blur-2xl shadow-[0_18px_50px_-14px_rgba(0,0,0,0.85)]">
         {/* Header dalam panel Chat */}
-        <div className="flex items-center justify-between border-b border-white/[0.07] px-6 py-4">
-          <div className="flex min-w-0 items-center gap-3">
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.07] px-4 py-3.5 sm:px-6 sm:py-4">
+          <div className="flex min-w-0 items-center gap-2.5">
             <button
               type="button"
               onClick={onToggleHistory}
@@ -200,23 +228,38 @@ export function ChatPage({
                 <path d="m15 18-6-6 6-6" />
               </svg>
             </button>
-            <h1 className="truncate text-base font-medium tracking-tight text-white">
+            <h1 className="truncate text-sm font-medium tracking-tight text-white sm:text-base">
               {activeThread?.title || "New Chat"}
             </h1>
+            <PersonaPicker
+              personas={personas}
+              activePersona={activePersona}
+              onSelectPersona={onSelectPersona}
+              onNewChatWithPersona={onNewChatWithPersona}
+            />
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <ContextMeter
+              stats={contextStats}
+              contextSummary={activeThread?.contextSummary}
+              isSummarizing={isSummarizing}
+              isBusy={isLoading}
+              onSummarize={onSummarizeContext}
+              onClearSummary={onClearContextSummary}
+            />
+
             <button
               type="button"
               onClick={onToggleNotes}
               title="Notes & Tasks Personal"
-              className="flex items-center gap-1.5 rounded-full border border-violet-300/20 bg-violet-500/10 px-3 py-1.5 text-xs text-violet-200 transition hover:bg-violet-500/20"
+              className="flex items-center gap-1.5 rounded-full border border-violet-300/20 bg-violet-500/10 px-2.5 py-1.5 text-xs text-violet-200 transition hover:bg-violet-500/20 sm:px-3"
             >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-3.5 w-3.5">
                 <path d="M9 11l3 3L22 4" />
                 <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
               </svg>
-              <span className="hidden sm:inline">Notes & Tasks</span>
+              <span className="hidden lg:inline">Notes &amp; Tasks</span>
               {(pendingTasksCount > 0 || notes.length > 0) && (
                 <span className="rounded-full bg-violet-500/35 px-1.5 text-[10px] font-semibold">
                   {pendingTasksCount + notes.length}
@@ -248,20 +291,40 @@ export function ChatPage({
         </div>
 
         {/* Area Pesan */}
-        <div className={`nx-scroll flex-1 overflow-y-auto px-5 py-6 sm:px-8 ${listSpacing}`}>
+        <div className={`nx-scroll min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-8 sm:py-6 ${listSpacing}`}>
           {messages.length === 0 && (
             <div className="flex h-full flex-col items-center justify-center text-center">
               <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-violet-400/25 bg-violet-500/15 text-violet-300 shadow-[0_0_28px_-6px_rgba(167,139,250,0.65)]">
-                <svg viewBox="0 0 24 24" fill="currentColor" className="h-6 w-6">
-                  <path d="M12 2.5 14.3 9.7 21.5 12l-7.2 2.3L12 21.5l-2.3-7.2L2.5 12l7.2-2.3L12 2.5Z" />
-                </svg>
+                <PersonaIcon icon={activePersona.icon} className="h-6 w-6" />
               </div>
               <p className="text-base font-medium text-white">
                 How can I help you today, {userName}?
               </p>
               <p className="mt-1.5 max-w-md text-xs text-white/50">
-                Ketik <code className="text-violet-300">/</code> untuk slash commands (<code className="text-violet-300">/web</code>, <code className="text-violet-300">/note</code>, <code className="text-violet-300">/task</code>), tempel URL untuk dibaca otomatis, atau tekan <code className="text-violet-300">Ctrl+K</code>.
+                Ketik <code className="text-violet-300">/</code> untuk slash commands (<code className="text-violet-300">/web</code>, <code className="text-violet-300">/note</code>, <code className="text-violet-300">/task</code>), tempel URL untuk dibaca otomatis, atau minta kode <code className="text-violet-300">html</code>/<code className="text-violet-300">svg</code>/<code className="text-violet-300">mermaid</code> untuk Live Preview.
               </p>
+
+              {/* Pilihan cepat Persona */}
+              <div className="mt-5 flex max-w-xl flex-wrap items-center justify-center gap-2">
+                {personas.map((persona) => {
+                  const selected = persona.id === activePersona.id;
+                  return (
+                    <button
+                      key={persona.id}
+                      type="button"
+                      onClick={() => onSelectPersona(persona.id)}
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs transition ${
+                        selected
+                          ? "border-violet-400/55 bg-violet-500/25 font-medium text-white shadow-[0_0_18px_-6px_rgba(167,139,250,0.75)]"
+                          : "border-white/10 bg-white/[0.03] text-white/65 hover:border-violet-300/30 hover:bg-violet-500/10 hover:text-white"
+                      }`}
+                    >
+                      <PersonaIcon icon={persona.icon} className="h-3.5 w-3.5 text-violet-300" />
+                      <span>{persona.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
 
@@ -281,6 +344,7 @@ export function ChatPage({
               onBookmark={onBookmark}
               onRegenerate={(id) => void onRegenerate(id)}
               onEditResend={(id, newText) => void onEditResend(id, newText)}
+              onPreviewArtifact={setPreviewArtifact}
             />
           ))}
 
@@ -315,7 +379,7 @@ export function ChatPage({
         </div>
 
         {/* Auto-Memory Suggestion & Toast */}
-        <div className="space-y-2 px-5 pb-5 pt-2 sm:px-7">
+        <div className="shrink-0 space-y-2 px-3 pb-3.5 pt-2 sm:px-7 sm:pb-5">
           {actionToast && (
             <div className="flex items-center gap-2 rounded-xl border border-violet-300/25 bg-violet-500/15 px-3.5 py-2 text-xs text-violet-100">
               <span>✓</span>
@@ -356,6 +420,12 @@ export function ChatPage({
           />
         </div>
       </div>
+
+      {/* Live Preview / Artifact Panel (HTML, SVG, Mermaid) */}
+      <ArtifactPreviewPanel
+        artifact={previewArtifact}
+        onClose={() => setPreviewArtifact(null)}
+      />
 
       {/* Drawer Notes & Tasks */}
       <NotesDrawer

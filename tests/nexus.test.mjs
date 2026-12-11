@@ -6,6 +6,22 @@ import { isBlockedHost } from "../server/dist/routes/tools.js";
 import { isProviderId, maskApiKey } from "../server/dist/providers/store.js";
 import { extractPublicUrls, parseAssistantDirectives } from "../src/services/tools/index.ts";
 import { detectMemoryCandidate } from "../src/services/memory/index.ts";
+import {
+  buildArtifactSrcDoc,
+  detectArtifactKind,
+  getArtifactFileExt,
+} from "../src/services/artifacts/index.ts";
+import {
+  buildFallbackSummary,
+  calculateThreadContextStats,
+  estimateTokens,
+  formatTokenCount,
+  getModelContextLimit,
+} from "../src/services/ai/context.ts";
+import {
+  formatKnowledgeContext,
+  retrieveRelevantKnowledge,
+} from "../src/services/knowledge/index.ts";
 
 describe("Backend Title & Category Summarizer", () => {
   it("mengubah prompt imperatif cerita fiksi menjadi topik ringkas", () => {
@@ -95,5 +111,112 @@ describe("Frontend Auto-Memory Detector", () => {
       { id: "1", text: fact, createdAt: Date.now() },
     ]);
     assert.equal(dup, null);
+  });
+});
+
+describe("Frontend Artifact Preview Utilities (v2.1)", () => {
+  it("mendeteksi jenis artifact html, svg, dan mermaid secara akurat", () => {
+    assert.equal(detectArtifactKind("html", "<h1>Halo</h1>"), "html");
+    assert.equal(detectArtifactKind("svg", "<svg viewBox='0 0 10 10'></svg>"), "svg");
+    assert.equal(detectArtifactKind("xml", "<svg><circle r='5'/></svg>"), "svg");
+    assert.equal(detectArtifactKind("mermaid", "flowchart TD\nA-->B"), "mermaid");
+    assert.equal(detectArtifactKind("ts", "const x = 1;"), null);
+  });
+
+  it("menghasilkan dokumen sandbox aman dan ekstensi file yang sesuai", () => {
+    assert.equal(getArtifactFileExt("html"), ".html");
+    assert.equal(getArtifactFileExt("svg"), ".svg");
+    assert.equal(getArtifactFileExt("mermaid"), ".mmd");
+
+    const htmlDoc = buildArtifactSrcDoc("html", "<p>Hello</p>", "dark");
+    assert.match(htmlDoc, /<!doctype html>/i);
+    assert.match(htmlDoc, /<p>Hello<\/p>/);
+
+    const mermaidDoc = buildArtifactSrcDoc("mermaid", "graph LR\nA-->B", "light");
+    assert.match(mermaidDoc, /mermaid\.render/);
+    assert.match(mermaidDoc, /securityLevel:\s*"strict"/);
+  });
+});
+
+describe("Frontend Context Window Meter & Summary (v2.1)", () => {
+  it("mengenali batas context window model dan memformat jumlah token", () => {
+    assert.equal(getModelContextLimit("gemini-2.5-flash"), 1_000_000);
+    assert.equal(getModelContextLimit("claude-sonnet-4-20250514"), 200_000);
+    assert.equal(getModelContextLimit("gpt-4o-mini"), 128_000);
+    assert.equal(formatTokenCount(850), "850");
+    assert.equal(formatTokenCount(4200), "4.2k");
+    assert.equal(formatTokenCount(1_000_000), "1M");
+  });
+
+  it("menghitung estimasi token thread dan mengaktifkan canSummarize mulai 6 pesan", () => {
+    assert.ok(estimateTokens("Halo Nexus AI") > 0);
+    const sixMessages = Array.from({ length: 6 }, (_, i) => ({
+      id: `m-${i}`,
+      role: i % 2 === 0 ? "user" : "assistant",
+      content: "Ini pesan simulasi percakapan untuk menghitung estimasi token.",
+      createdAt: Date.now() + i,
+    }));
+
+    const stats = calculateThreadContextStats({
+      messages: sixMessages,
+      systemPrompt: "You are Nexus.",
+      model: "gpt-4o-mini",
+    });
+
+    assert.equal(stats.limitTokens, 128_000);
+    assert.equal(stats.canSummarize, true);
+    assert.ok(stats.estimatedTokens > 50);
+
+    const fallback = buildFallbackSummary(sixMessages.slice(0, 4));
+    assert.match(fallback, /User:/);
+    assert.match(fallback, /Nexus:/);
+  });
+});
+
+describe("Frontend Knowledge Base Retrieval (RAG Lokal)", () => {
+  it("menemukan dokumen aktif yang paling relevan dan mengabaikan dokumen nonaktif", () => {
+    const docs = [
+      {
+        id: "d1",
+        title: "Panduan Deploy Docker Nexus",
+        content: "Gunakan docker compose up -d untuk menjalankan proxy Express di port 3001.",
+        tags: ["docker", "devops"],
+        mimeType: "text/markdown",
+        size: 80,
+        enabled: true,
+        createdAt: 1,
+        updatedAt: 1,
+      },
+      {
+        id: "d2",
+        title: "Resep Kopi Susu",
+        content: "Campurkan espresso dengan susu segar dan gula aren.",
+        tags: ["kopi"],
+        mimeType: "text/plain",
+        size: 55,
+        enabled: true,
+        createdAt: 2,
+        updatedAt: 2,
+      },
+      {
+        id: "d3",
+        title: "Docker Draft Lama",
+        content: "Dokumen docker lama yang sudah dinonaktifkan.",
+        tags: ["docker"],
+        mimeType: "text/plain",
+        size: 45,
+        enabled: false,
+        createdAt: 3,
+        updatedAt: 3,
+      },
+    ];
+
+    const matches = retrieveRelevantKnowledge("Bagaimana cara deploy docker port 3001?", docs);
+    assert.equal(matches.length, 1);
+    assert.equal(matches[0].doc.id, "d1");
+
+    const ctx = formatKnowledgeContext(matches);
+    assert.match(ctx, /Panduan Deploy Docker Nexus/);
+    assert.match(ctx, /docker compose up/);
   });
 });

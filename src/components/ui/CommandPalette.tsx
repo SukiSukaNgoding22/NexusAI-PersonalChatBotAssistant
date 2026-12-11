@@ -81,6 +81,18 @@ export function CommandPalette({
         run: () => onNavigate("chat"),
       },
       {
+        id: "nav-library",
+        group: "Navigasi",
+        label: "Ke Library / Knowledge Base",
+        run: () => onNavigate("library"),
+      },
+      {
+        id: "nav-memory",
+        group: "Navigasi",
+        label: "Ke Memory Hub",
+        run: () => onNavigate("memory"),
+      },
+      {
         id: "nav-settings",
         group: "Navigasi",
         label: "Ke Halaman Settings",

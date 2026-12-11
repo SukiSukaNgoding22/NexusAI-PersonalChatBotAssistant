@@ -1,1 +1,1 @@
-export type NavTab = "chat" | "home" | "settings" | "user";
+export type NavTab = "chat" | "home" | "library" | "memory" | "settings" | "user";

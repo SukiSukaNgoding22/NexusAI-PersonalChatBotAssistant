@@ -10,6 +10,7 @@ import {
   SettingsSidebar,
 } from "@/features/settings/components/SettingsSidebar";
 import type { ChatThread } from "@/types/chat";
+import type { AssistantPersona, PersonaIconId } from "@/types/persona";
 import type {
   AssistantSettings,
   ProviderConfig,
@@ -19,11 +20,22 @@ import type {
 
 interface SettingsPageProps {
   settings: AssistantSettings;
+  personas: AssistantPersona[];
+  defaultPersonaId: string;
   threads: ChatThread[];
   sidebarOpen: boolean;
   onToggleSidebar: () => void;
   onCloseSettings: () => void;
   onUpdateSettings: (patch: Partial<AssistantSettings>) => void;
+  onSetDefaultPersona: (id: string) => void;
+  onAddPersona: (input: {
+    name: string;
+    description: string;
+    systemPrompt: string;
+    temperature: number;
+    icon: PersonaIconId;
+  }) => void;
+  onDeletePersona: (id: string) => void;
   onSyncServerProviders: (activeProvider: ProviderId, providers: ProviderConfig[]) => void;
   onToggleFavoriteModel: (modelId: string) => void;
   onAddCustomModel: (modelId: string) => void;
@@ -35,11 +47,16 @@ interface SettingsPageProps {
 
 export function SettingsPage({
   settings,
+  personas,
+  defaultPersonaId,
   threads,
   sidebarOpen,
   onToggleSidebar,
   onCloseSettings,
   onUpdateSettings,
+  onSetDefaultPersona,
+  onAddPersona,
+  onDeletePersona,
   onSyncServerProviders,
   onToggleFavoriteModel,
   onAddCustomModel,
@@ -53,7 +70,7 @@ export function SettingsPage({
     SETTINGS_NAV_ITEMS.find((item) => item.id === activeSection) ?? SETTINGS_NAV_ITEMS[0];
 
   return (
-    <section className="relative z-10 flex h-full w-full pt-[84px] pr-3 pb-24 pl-3 sm:pt-[96px] sm:pr-5 sm:pb-5 sm:pl-[100px]">
+    <section className="relative z-10 flex h-full w-full pt-[80px] pr-2.5 pb-[calc(6rem+env(safe-area-inset-bottom))] pl-2.5 sm:pt-[96px] sm:pr-5 sm:pb-5 sm:pl-[100px]">
       {/* Container sidebar kiri — smooth folding-door collapse & expand */}
       <div
         className={`nx-sidebar-in hidden h-full shrink-0 overflow-hidden transition-[width,margin,opacity] duration-[460ms] ease-[cubic-bezier(0.16,1,0.3,1)] md:block ${
@@ -175,7 +192,12 @@ export function SettingsPage({
             {activeSection === "behavior" && (
               <BehaviorSection
                 settings={settings}
+                personas={personas}
+                defaultPersonaId={defaultPersonaId}
                 onUpdateSettings={onUpdateSettings}
+                onSetDefaultPersona={onSetDefaultPersona}
+                onAddPersona={onAddPersona}
+                onDeletePersona={onDeletePersona}
               />
             )}
 

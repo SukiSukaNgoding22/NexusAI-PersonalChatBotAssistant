@@ -164,6 +164,7 @@
 [data-theme="light"].nx-workspace .text-violet-200\/80,
 [data-theme="light"].nx-workspace .text-violet-200\/75,
 [data-theme="light"].nx-workspace .text-violet-200\/70,
+[data-theme="light"].nx-workspace .text-violet-300\/80,
 [data-theme="light"].nx-workspace .text-violet-300\/75,
 [data-theme="light"].nx-workspace .text-purple-300,
 [data-theme="light"].nx-workspace .text-fuchsia-300,
@@ -172,8 +173,19 @@
 }
 
 [data-theme="light"].nx-workspace .text-rose-200,
-[data-theme="light"].nx-workspace .text-rose-300 {
+[data-theme="light"].nx-workspace .text-rose-300,
+[data-theme="light"].nx-workspace .text-rose-300\/80 {
   color: #be123c;
+}
+
+[data-theme="light"].nx-workspace .text-emerald-200,
+[data-theme="light"].nx-workspace .text-emerald-300\/90,
+[data-theme="light"].nx-workspace .text-emerald-100\/90 {
+  color: #047857;
+}
+
+[data-theme="light"].nx-workspace .text-amber-200 {
+  color: #b45309;
 }
 
 [data-theme="light"].nx-workspace .placeholder\:text-white\/40::placeholder,
@@ -184,10 +196,17 @@
 [data-theme="light"].nx-workspace .bg-\[\#100d1a\]\/88,
 [data-theme="light"].nx-workspace .bg-\[\#100d1a\]\/90,
 [data-theme="light"].nx-workspace .bg-\[\#100d1a\]\/95,
+[data-theme="light"].nx-workspace .bg-\[\#100d1a\]\/96,
 [data-theme="light"].nx-workspace .bg-\[\#100d1a\]\/80,
 [data-theme="light"].nx-workspace .bg-\[\#100d1a\]\/75 {
   background-color: var(--nx-panel);
   box-shadow: var(--nx-shadow);
+}
+
+[data-theme="light"].nx-workspace .bg-\[\#100d1a\],
+[data-theme="light"].nx-workspace .bg-\[\#100d1a\]\/65,
+[data-theme="light"].nx-workspace .bg-\[\#120e1e\] {
+  background-color: var(--nx-input);
 }
 
 [data-theme="light"].nx-workspace .bg-\[\#181326\]\/92,
@@ -218,6 +237,7 @@
   color: #0f172a;
 }
 
+[data-theme="light"].nx-workspace .bg-black\/25,
 [data-theme="light"].nx-workspace .bg-black\/30 {
   background-color: rgba(15, 23, 42, 0.05);
 }
@@ -235,15 +255,20 @@
 [data-theme="light"].nx-workspace .border-white\/15,
 [data-theme="light"].nx-workspace .border-violet-200\/\[0\.09\],
 [data-theme="light"].nx-workspace .border-violet-200\/\[0\.1\],
+[data-theme="light"].nx-workspace .border-violet-200\/\[0\.12\],
+[data-theme="light"].nx-workspace .border-violet-200\/\[0\.14\],
 [data-theme="light"].nx-workspace .border-violet-200\/\[0\.08\],
 [data-theme="light"].nx-workspace .border-violet-200\/15 {
   border-color: var(--nx-border);
 }
 
+[data-theme="light"].nx-workspace .bg-white\/\[0\.08\],
 [data-theme="light"].nx-workspace .bg-white\/\[0\.07\],
 [data-theme="light"].nx-workspace .bg-white\/\[0\.06\],
+[data-theme="light"].nx-workspace .bg-white\/\[0\.05\],
 [data-theme="light"].nx-workspace .bg-white\/\[0\.04\],
-[data-theme="light"].nx-workspace .bg-white\/\[0\.03\] {
+[data-theme="light"].nx-workspace .bg-white\/\[0\.03\],
+[data-theme="light"].nx-workspace .bg-white\/\[0\.02\] {
   background-color: rgba(15, 23, 42, 0.05);
 }
 
@@ -271,9 +296,16 @@
 [data-theme="dark"].nx-workspace .bg-\[\#100d1a\]\/88,
 [data-theme="dark"].nx-workspace .bg-\[\#100d1a\]\/90,
 [data-theme="dark"].nx-workspace .bg-\[\#100d1a\]\/95,
+[data-theme="dark"].nx-workspace .bg-\[\#100d1a\]\/96,
 [data-theme="dark"].nx-workspace .bg-\[\#100d1a\]\/80,
 [data-theme="dark"].nx-workspace .bg-\[\#100d1a\]\/75 {
   background-color: var(--nx-panel);
+}
+
+[data-theme="dark"].nx-workspace .bg-\[\#100d1a\],
+[data-theme="dark"].nx-workspace .bg-\[\#100d1a\]\/65,
+[data-theme="dark"].nx-workspace .bg-\[\#120e1e\] {
+  background-color: var(--nx-input);
 }
 
 [data-theme="dark"].nx-workspace .bg-\[\#181326\]\/92,
@@ -304,6 +336,8 @@
 
 [data-theme="dark"].nx-workspace .border-violet-200\/\[0\.09\],
 [data-theme="dark"].nx-workspace .border-violet-200\/\[0\.1\],
+[data-theme="dark"].nx-workspace .border-violet-200\/\[0\.12\],
+[data-theme="dark"].nx-workspace .border-violet-200\/\[0\.14\],
 [data-theme="dark"].nx-workspace .border-violet-200\/\[0\.08\],
 [data-theme="dark"].nx-workspace .border-violet-200\/15,
 [data-theme="dark"].nx-workspace .border-violet-300\/15,
@@ -346,6 +380,7 @@
 [data-theme="dark"].nx-workspace .text-violet-200\/80,
 [data-theme="dark"].nx-workspace .text-violet-200\/75,
 [data-theme="dark"].nx-workspace .text-violet-200\/70,
+[data-theme="dark"].nx-workspace .text-violet-300\/80,
 [data-theme="dark"].nx-workspace .text-purple-300,
 [data-theme="dark"].nx-workspace .text-fuchsia-300,
 [data-theme="dark"].nx-workspace .text-fuchsia-200 {

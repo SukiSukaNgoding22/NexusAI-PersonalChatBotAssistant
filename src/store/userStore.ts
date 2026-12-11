@@ -79,6 +79,21 @@ export function useUserStore() {
     });
   }, []);
 
+  const updatePersonalFact = useCallback((id: string, text: string) => {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    setProfile((prev) => {
+      const next = {
+        ...prev,
+        personalFacts: prev.personalFacts.map((f) =>
+          f.id === id ? { ...f, text: trimmed } : f
+        ),
+      };
+      saveToStorage(STORAGE_KEY, next);
+      return next;
+    });
+  }, []);
+
   const removePersonalFact = useCallback((id: string) => {
     setProfile((prev) => {
       const next = {
@@ -99,6 +114,7 @@ export function useUserStore() {
     profile,
     updateProfile,
     addPersonalFact,
+    updatePersonalFact,
     removePersonalFact,
     resetProfile,
   };

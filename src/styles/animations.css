@@ -255,6 +255,7 @@
 .nx-root {
   position: fixed;
   inset: 0;
+  height: 100dvh;
   overflow: hidden;
   background: #08070d;
   isolation: isolate;

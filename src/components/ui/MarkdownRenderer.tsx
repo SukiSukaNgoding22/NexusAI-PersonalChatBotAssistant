@@ -1,8 +1,14 @@
 import { useMemo, useState, type ReactNode } from "react";
+import {
+  detectArtifactKind,
+  getArtifactTitle,
+  type PreviewArtifact,
+} from "@/services/artifacts";
 
 interface MarkdownRendererProps {
   content: string;
   textSizeClass?: string;
+  onPreviewArtifact?: (artifact: PreviewArtifact) => void;
 }
 
 const CODE_KEYWORDS = new Set([
@@ -180,9 +186,18 @@ function highlightCode(code: string, language: string): ReactNode[] {
   return nodes;
 }
 
-function CodeBlock({ language, code }: { language: string; code: string }) {
+function CodeBlock({
+  language,
+  code,
+  onPreviewArtifact,
+}: {
+  language: string;
+  code: string;
+  onPreviewArtifact?: (artifact: PreviewArtifact) => void;
+}) {
   const [copied, setCopied] = useState(false);
   const highlighted = useMemo(() => highlightCode(code, language), [code, language]);
+  const artifactKind = useMemo(() => detectArtifactKind(language, code), [language, code]);
 
   const handleCopy = async () => {
     try {
@@ -194,19 +209,52 @@ function CodeBlock({ language, code }: { language: string; code: string }) {
     }
   };
 
+  const handlePreview = () => {
+    if (!artifactKind || !onPreviewArtifact) return;
+    onPreviewArtifact({
+      id: `${artifactKind}-${code.length}-${code.slice(0, 24)}`,
+      kind: artifactKind,
+      title: getArtifactTitle(artifactKind),
+      code,
+      language: language || artifactKind,
+    });
+  };
+
   return (
     <div className="nx-keep-white my-3 overflow-hidden rounded-xl border border-white/10 bg-[#0b0a14] text-slate-100 shadow-sm">
       <div className="flex items-center justify-between border-b border-white/10 bg-white/[0.04] px-3.5 py-2 text-[11px] text-slate-300">
         <span className="font-mono uppercase tracking-wider text-violet-300">
           {language || "code"}
         </span>
-        <button
-          type="button"
-          onClick={handleCopy}
-          className="rounded-md px-2 py-0.5 text-[11px] text-slate-300 transition hover:bg-white/10 hover:text-white"
-        >
-          {copied ? "Copied ✓" : "Copy"}
-        </button>
+        <div className="flex items-center gap-1.5">
+          {artifactKind && onPreviewArtifact && (
+            <button
+              type="button"
+              onClick={handlePreview}
+              className="inline-flex items-center gap-1 rounded-md border border-violet-300/30 bg-violet-500/20 px-2 py-0.5 text-[11px] font-medium text-violet-200 transition hover:bg-violet-500/35 hover:text-white"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="h-3 w-3"
+              >
+                <polygon points="5 3 19 12 5 21 5 3" />
+              </svg>
+              <span>Preview</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleCopy}
+            className="rounded-md px-2 py-0.5 text-[11px] text-slate-300 transition hover:bg-white/10 hover:text-white"
+          >
+            {copied ? "Copied ✓" : "Copy"}
+          </button>
+        </div>
       </div>
       <pre className="nx-scroll overflow-x-auto p-3.5 font-mono text-xs leading-relaxed text-slate-100">
         <code>{highlighted}</code>
@@ -304,7 +352,11 @@ function splitTableRow(line: string): string[] {
     .map((cell) => cell.trim());
 }
 
-function renderMarkdownBlocks(markdown: string, textSizeClass: string): ReactNode[] {
+function renderMarkdownBlocks(
+  markdown: string,
+  textSizeClass: string,
+  onPreviewArtifact?: (artifact: PreviewArtifact) => void
+): ReactNode[] {
   const lines = markdown.replace(/\r\n/g, "\n").split("\n");
   const blocks: ReactNode[] = [];
   let i = 0;
@@ -329,7 +381,14 @@ function renderMarkdownBlocks(markdown: string, textSizeClass: string): ReactNod
         i++;
       }
       if (i < lines.length) i++; // skip closing ```
-      blocks.push(<CodeBlock key={key++} language={lang} code={codeLines.join("\n")} />);
+      blocks.push(
+        <CodeBlock
+          key={key++}
+          language={lang}
+          code={codeLines.join("\n")}
+          onPreviewArtifact={onPreviewArtifact}
+        />
+      );
       continue;
     }
 
@@ -483,6 +542,11 @@ function renderMarkdownBlocks(markdown: string, textSizeClass: string): ReactNod
 export function MarkdownRenderer({
   content,
   textSizeClass = "text-sm",
+  onPreviewArtifact,
 }: MarkdownRendererProps) {
-  return <div className="space-y-1 text-slate-200/85">{renderMarkdownBlocks(content, textSizeClass)}</div>;
+  return (
+    <div className="space-y-1 text-slate-200/85">
+      {renderMarkdownBlocks(content, textSizeClass, onPreviewArtifact)}
+    </div>
+  );
 }

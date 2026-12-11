@@ -4,9 +4,10 @@ import type { NavTab } from "@/types/navigation";
 import type { AccentTheme } from "@/types/settings";
 import type { AvatarStyleId } from "@/types/user";
 
-type PrimaryPillTab = Exclude<NavTab, "user">;
+type HomePillTab = "chat" | "home" | "settings";
+type RailItemId = "home" | "chat" | "search" | "library" | "memory" | "settings";
 
-const ICONS: Record<PrimaryPillTab, ReactNode> = {
+const ICONS: Record<RailItemId, ReactNode> = {
   chat: (
     <svg
       viewBox="0 0 24 24"
@@ -36,6 +37,53 @@ const ICONS: Record<PrimaryPillTab, ReactNode> = {
       <path d="M3 10.5 12 3l9 7.5V20a1.5 1.5 0 0 1-1.5 1.5H15v-6a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v6H4.5A1.5 1.5 0 0 1 3 20v-9.5Z" />
     </svg>
   ),
+  search: (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-[19px] w-[19px]"
+    >
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.5-3.5" />
+    </svg>
+  ),
+  library: (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-[19px] w-[19px]"
+    >
+      <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
+      <path d="M8 7h8" />
+      <path d="M8 11h5" />
+    </svg>
+  ),
+  memory: (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-[19px] w-[19px]"
+    >
+      <circle cx="12" cy="5" r="2.1" />
+      <circle cx="5.5" cy="12" r="2.1" />
+      <circle cx="18.5" cy="12" r="2.1" />
+      <circle cx="12" cy="19" r="2.1" />
+      <circle cx="12" cy="12" r="1.8" />
+      <path d="M12 7.1v3.1M12 13.8v3.1M7.6 12h2.6M13.8 12h2.6M7.1 10.4l3.3-3.8M16.9 10.4l-3.3-3.8M7.1 13.6l3.3 3.8M16.9 13.6l-3.3 3.8" />
+    </svg>
+  ),
   settings: (
     <svg
       viewBox="0 0 24 24"
@@ -52,16 +100,19 @@ const ICONS: Record<PrimaryPillTab, ReactNode> = {
   ),
 };
 
-const HORIZONTAL_ITEMS: { id: PrimaryPillTab; label: string; offsetX: number; width: number }[] = [
+const HORIZONTAL_ITEMS: { id: HomePillTab; label: string; offsetX: number; width: number }[] = [
   { id: "chat", label: "Chat", offsetX: -60, width: 48 },
   { id: "home", label: "Home", offsetX: 0, width: 56 },
   { id: "settings", label: "Settings", offsetX: 60, width: 48 },
 ];
 
-const VERTICAL_ITEMS: { id: PrimaryPillTab; label: string; offsetY: number }[] = [
-  { id: "home", label: "Home", offsetY: -60 },
-  { id: "chat", label: "Chat", offsetY: 0 },
-  { id: "settings", label: "Settings", offsetY: 60 },
+const VERTICAL_ITEMS: { id: RailItemId; label: string; offsetY: number; delayMs: number }[] = [
+  { id: "home", label: "Home", offsetY: -130, delayMs: 210 },
+  { id: "chat", label: "Chat", offsetY: -78, delayMs: 180 },
+  { id: "search", label: "Quick Search (Ctrl+K)", offsetY: -26, delayMs: 150 },
+  { id: "library", label: "Library / Knowledge Base", offsetY: 26, delayMs: 150 },
+  { id: "memory", label: "Memory Hub", offsetY: 78, delayMs: 180 },
+  { id: "settings", label: "Settings", offsetY: 130, delayMs: 210 },
 ];
 
 const OPEN_EASE = "cubic-bezier(0.16, 1, 0.3, 1)";
@@ -132,7 +183,9 @@ const THEME_STYLES: Record<
 interface FloatingNavProps {
   activeTab: NavTab;
   theme: AccentTheme;
+  searchOpen?: boolean;
   onNavigate: (tab: NavTab) => void;
+  onOpenSearch: () => void;
   userName: string;
   avatarStyle?: AvatarStyleId;
   sidebarOpen?: boolean;
@@ -142,7 +195,9 @@ interface FloatingNavProps {
 export function FloatingNav({
   activeTab,
   theme,
+  searchOpen = false,
   onNavigate,
+  onOpenSearch,
   userName,
   avatarStyle = "violet",
   sidebarOpen = true,
@@ -152,6 +207,14 @@ export function FloatingNav({
   const isUserActive = activeTab === "user";
   const initials = (userName.trim().slice(0, 2) || "NX").toUpperCase();
   const styles = THEME_STYLES[theme];
+
+  const handleRailAction = (id: RailItemId) => {
+    if (id === "search") {
+      onOpenSearch();
+      return;
+    }
+    onNavigate(id);
+  };
 
   // 1. Bottom Horizontal Pill — membuka dari tengah ke kiri & kanan, menutup dari kedua sisi ke tengah
   const bottomShellStyle: CSSProperties = {
@@ -167,11 +230,11 @@ export function FloatingNav({
   // 2. Left Vertical Rail — membuka dari tengah ke atas & bawah, menutup dari atas & bawah ke tengah
   const leftShellStyle: CSSProperties = {
     width: "64px",
-    height: !isHome ? "184px" : "48px",
+    height: !isHome ? "328px" : "48px",
     opacity: !isHome ? 1 : 0,
     transform: !isHome ? "scale(1)" : "scale(0.84)",
     transition: !isHome
-      ? `height 460ms ${OPEN_EASE} 140ms, transform 460ms ${OPEN_EASE} 140ms, opacity 280ms ease-out 140ms, background-color 280ms ease, border-color 280ms ease`
+      ? `height 480ms ${OPEN_EASE} 140ms, transform 460ms ${OPEN_EASE} 140ms, opacity 280ms ease-out 140ms, background-color 280ms ease, border-color 280ms ease`
       : `height 280ms ${CLOSE_EASE} 0ms, transform 280ms ${CLOSE_EASE} 0ms, opacity 210ms ease-in 50ms, background-color 280ms ease, border-color 280ms ease`,
   };
 
@@ -244,8 +307,8 @@ export function FloatingNav({
         </nav>
       </div>
 
-      {/* 2. Left Vertical Rail (Chat / Settings / User — desktop & tablet >= sm) */}
-      <div className="pointer-events-none fixed top-[96px] left-5 z-30 hidden h-[184px] w-16 items-center justify-center sm:flex">
+      {/* 2. Left Vertical Rail (Workspace — desktop & tablet >= sm) */}
+      <div className="pointer-events-none fixed top-[96px] left-5 z-30 hidden h-[328px] w-16 items-center justify-center sm:flex">
         <nav
           aria-label="Workspace navigation"
           aria-hidden={isHome}
@@ -255,16 +318,16 @@ export function FloatingNav({
           } ${!isHome ? "pointer-events-auto" : "pointer-events-none"}`}
         >
           {VERTICAL_ITEMS.map((item) => {
-            const isActive = activeTab === item.id;
+            const isActive = item.id === "search" ? searchOpen : activeTab === item.id;
             const itemStyle: CSSProperties = {
-              width: "48px",
-              height: "48px",
+              width: "44px",
+              height: "44px",
               transform: !isHome
                 ? `translate3d(0, calc(-50% + ${item.offsetY}px), 0) scale(1)`
                 : "translate3d(0, -50%, 0) scale(0.55)",
               opacity: !isHome ? 1 : 0,
               transition: !isHome
-                ? `transform 460ms ${OPEN_EASE} ${item.offsetY === 0 ? 150 : 190}ms, opacity 300ms ease-out ${item.offsetY === 0 ? 150 : 200}ms, background-color 220ms ease, border-color 220ms ease, color 220ms ease`
+                ? `transform 460ms ${OPEN_EASE} ${item.delayMs}ms, opacity 300ms ease-out ${item.delayMs}ms, background-color 220ms ease, border-color 220ms ease, color 220ms ease`
                 : `transform 260ms ${CLOSE_EASE} 0ms, opacity 180ms ease-in 0ms, background-color 220ms ease, border-color 220ms ease, color 220ms ease`,
             };
 
@@ -274,10 +337,10 @@ export function FloatingNav({
                 type="button"
                 tabIndex={!isHome ? 0 : -1}
                 aria-label={item.label}
-                aria-current={isActive ? "page" : undefined}
-                onClick={() => onNavigate(item.id)}
+                aria-current={item.id !== "search" && isActive ? "page" : undefined}
+                onClick={() => handleRailAction(item.id)}
                 style={itemStyle}
-                className={`group absolute top-1/2 left-2 flex items-center justify-center rounded-full border focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-300 ${
+                className={`group absolute top-1/2 left-2.5 flex items-center justify-center rounded-full border focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-300 ${
                   isActive ? styles.activeBtn : styles.inactiveBtn
                 }`}
               >
@@ -371,7 +434,7 @@ export function FloatingNav({
       </div>
 
       {/* 4. Mobile Workspace Bottom Dock (< sm) */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-3.5 z-30 flex justify-center px-3 sm:hidden">
+      <div className="pointer-events-none fixed inset-x-0 bottom-[max(0.625rem,env(safe-area-inset-bottom))] z-30 flex justify-center px-3 sm:hidden">
         <nav
           aria-label="Mobile workspace navigation"
           aria-hidden={isHome}
@@ -382,21 +445,21 @@ export function FloatingNav({
               ? `transform 420ms ${OPEN_EASE} 140ms, opacity 260ms ease-out 140ms, background-color 280ms ease, border-color 280ms ease`
               : `transform 240ms ${CLOSE_EASE} 0ms, opacity 180ms ease-in 0ms, background-color 280ms ease, border-color 280ms ease`,
           }}
-          className={`flex items-center gap-1.5 rounded-full border px-2 py-1.5 backdrop-blur-2xl ${styles.shell} ${
+          className={`flex items-center gap-1 rounded-full border px-1.5 py-1.5 backdrop-blur-2xl ${styles.shell} ${
             !isHome ? "pointer-events-auto" : "pointer-events-none"
           }`}
         >
           {VERTICAL_ITEMS.map((item) => {
-            const isActive = activeTab === item.id;
+            const isActive = item.id === "search" ? searchOpen : activeTab === item.id;
             return (
               <button
                 key={`mobile-${item.id}`}
                 type="button"
                 tabIndex={!isHome ? 0 : -1}
                 aria-label={item.label}
-                aria-current={isActive ? "page" : undefined}
-                onClick={() => onNavigate(item.id)}
-                className={`flex h-11 w-11 items-center justify-center rounded-full border transition ${
+                aria-current={item.id !== "search" && isActive ? "page" : undefined}
+                onClick={() => handleRailAction(item.id)}
+                className={`flex h-9 w-9 items-center justify-center rounded-full border transition ${
                   isActive ? styles.activeBtn : styles.inactiveBtn
                 }`}
               >
@@ -405,7 +468,7 @@ export function FloatingNav({
             );
           })}
 
-          <span className="mx-0.5 h-6 w-px bg-white/10" aria-hidden="true" />
+          <span className="mx-0.5 h-5 w-px bg-white/10" aria-hidden="true" />
 
           <button
             type="button"
@@ -413,9 +476,9 @@ export function FloatingNav({
             onClick={() => onNavigate("user")}
             aria-label="User Profile"
             aria-current={isUserActive ? "page" : undefined}
-            className={`flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br ${
+            className={`flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br ${
               AVATAR_GRADIENTS[avatarStyle]
-            } text-[11px] font-semibold text-slate-950 transition ${
+            } text-[10px] font-semibold text-slate-950 transition ${
               isUserActive ? styles.avatarRingActive : styles.avatarRingIdle
             }`}
           >
@@ -428,7 +491,7 @@ export function FloatingNav({
               tabIndex={!isHome ? 0 : -1}
               onClick={onToggleSidebar}
               aria-label={sidebarOpen ? "Sembunyikan panel kiri" : "Tampilkan panel kiri"}
-              className={`flex h-10 w-10 items-center justify-center rounded-full transition ${
+              className={`flex h-9 w-9 items-center justify-center rounded-full transition ${
                 sidebarOpen ? styles.sidebarBtnActive : styles.sidebarBtnIdle
               }`}
             >

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { MarkdownRenderer } from "@/components/ui/MarkdownRenderer";
 import { AVATAR_GRADIENTS } from "@/features/user/components/UserSidebar";
+import type { PreviewArtifact } from "@/services/artifacts";
 import type { ChatMessage } from "@/types/chat";
 import type { ChatDensity, FontSizeOption } from "@/types/settings";
 import type { AvatarStyleId, ResponseLanguage } from "@/types/user";
@@ -19,6 +20,7 @@ interface MessageBubbleProps {
   onBookmark: (id: string) => void;
   onRegenerate?: (id: string) => void;
   onEditResend?: (id: string, newContent: string) => void;
+  onPreviewArtifact?: (artifact: PreviewArtifact) => void;
 }
 
 const FONT_SIZE_CLASS: Record<FontSizeOption, string> = {
@@ -48,6 +50,7 @@ export function MessageBubble({
   onBookmark,
   onRegenerate,
   onEditResend,
+  onPreviewArtifact,
 }: MessageBubbleProps) {
   const [copied, setCopied] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
@@ -241,7 +244,11 @@ export function MessageBubble({
           </div>
 
           {message.content ? (
-            <MarkdownRenderer content={message.content} textSizeClass={textSizeClass} />
+            <MarkdownRenderer
+              content={message.content}
+              textSizeClass={textSizeClass}
+              onPreviewArtifact={onPreviewArtifact}
+            />
           ) : (
             <span className="inline-flex items-center gap-1.5 text-xs text-violet-200/70">
               <span className="h-1.5 w-1.5 animate-ping rounded-full bg-violet-400" />

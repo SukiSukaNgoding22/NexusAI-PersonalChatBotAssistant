@@ -13,12 +13,16 @@ Nexus AI adalah asisten AI personal berbasis web browser dengan antarmuka glassm
   - **SSE Streaming** real-time dengan tombol **Stop**, **Regenerate**, **Edit & Kirim Ulang**, **Bookmark**, dan **TTS (Read Aloud)**.
   - **Multimodal**: Lampirkan gambar dan file teks/kode langsung ke percakapan, plus input suara (*Web Speech API*).
   - **Markdown & Syntax Highlighting**: Dukungan tabel, blockquote, daftar, `***bold-italic***`, dan blok kode dengan pewarnaan sintaks ringan serta tombol salin.
+  - **Custom Personas / Specialized Agents**: Preset agen khusus (*General*, *Coding Reviewer*, *Writing Editor*, *Study & English Tutor*, *Deep Researcher*) serta dukungan membuat persona kustom dengan system prompt & temperature sendiri.
+  - **Live Preview / Artifact Panel**: Tombol **Preview** pada blok kode `html`, `svg`, dan `mermaid` untuk merender visual langsung di panel samping yang terisolasi (*sandboxed iframe*).
+  - **Context Window Meter & Ringkas Konteks**: Indikator estimasi token aktif terhadap batas model + tombol **Ringkas Konteks** untuk memadatkan obrolan panjang.
   - **Riwayat Cerdas**: Ringkasan konteks/judul otomatis berbasis topik obrolan, pencarian riwayat, pin, rename, dan ekspor Markdown/JSON.
 - **Tools & Produktivitas**:
   - **Web Search** (`/web <kata kunci>`) dan **URL Reader** otomatis saat mengirim tautan.
   - **Notes & Tasks** drawer dengan slash command `/note` & `/task` serta penyimpanan otomatis dari respons AI.
-  - **Auto-Memory**: Deteksi fakta/preferensi personal dengan persetujuan pengguna.
-  - **Command Palette** (`Ctrl+K`) dan pintasan chat baru (`Ctrl+Shift+N`).
+  - **Library / Knowledge Base**: Simpan dokumen lokal (`.md`, `.txt`, kode) dengan pencocokan konteks otomatis (*local RAG*), pesan yang di-bookmark, serta galeri artifact HTML/SVG/Mermaid & lampiran.
+  - **Memory Hub**: Pusat pengelolaan memori personal (tambah, edit, filter, jeda injeksi ke AI), daftar ringkasan thread, dan pratinjau konteks aktif.
+  - **Quick Search & Command Palette** (`Ctrl+K`) langsung dari sidebar kiri dan pintasan chat baru (`Ctrl+Shift+N`).
 - **Multi-Provider Backend Proxy**:
   - Mendukung **Google Gemini**, **OpenAI**, **Anthropic Claude**, **OpenRouter**, **Groq**, **Ollama (lokal)**, **Custom OpenAI-compatible**, dan **Mock**.
   - API key tersimpan di sisi server (opsional terenkripsi **AES-256-GCM**) dan tidak pernah dikirim mentah ke frontend.

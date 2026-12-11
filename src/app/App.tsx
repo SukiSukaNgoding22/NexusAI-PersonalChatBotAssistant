@@ -6,13 +6,17 @@ import { CommandPalette } from "@/components/ui/CommandPalette";
 import { ChatPage } from "@/features/chat/ChatPage";
 import { useChat } from "@/features/chat/hooks/useChat";
 import { HomePage } from "@/features/home/HomePage";
+import { LibraryPage } from "@/features/library/LibraryPage";
+import { MemoryHubPage } from "@/features/memory/MemoryHubPage";
 import { SettingsPage } from "@/features/settings/SettingsPage";
 import { UserPage } from "@/features/user/UserPage";
 import {
   fetchProvidersFromServer,
   setActiveProviderOnServer,
 } from "@/services/ai/client";
+import { useKnowledgeStore } from "@/store/knowledgeStore";
 import { useNotesStore } from "@/store/notesStore";
+import { usePersonaStore } from "@/store/personaStore";
 import { useSettingsStore } from "@/store/settingsStore";
 import { useUserStore } from "@/store/userStore";
 import type { NavTab } from "@/types/navigation";
@@ -38,6 +42,8 @@ export function App() {
   const [notesOpen, setNotesOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [settingsSidebarOpen, setSettingsSidebarOpen] = useState(true);
+  const [librarySidebarOpen, setLibrarySidebarOpen] = useState(true);
+  const [memorySidebarOpen, setMemorySidebarOpen] = useState(true);
   const [userSidebarOpen, setUserSidebarOpen] = useState(true);
   const [isLocked, setIsLocked] = useState(false);
 
@@ -55,11 +61,14 @@ export function App() {
     profile,
     updateProfile,
     addPersonalFact,
+    updatePersonalFact,
     removePersonalFact,
     resetProfile,
   } = useUserStore();
 
   const notesStore = useNotesStore();
+  const personaStore = usePersonaStore();
+  const knowledgeStore = useKnowledgeStore();
   const chatActions = useMemo(
     () => ({
       onAddNote: notesStore.addNote,
@@ -68,7 +77,14 @@ export function App() {
     [notesStore.addNote, notesStore.addTask]
   );
 
-  const chat = useChat(settings, profile, chatActions);
+  const chat = useChat(
+    settings,
+    profile,
+    chatActions,
+    personaStore.personas,
+    personaStore.defaultPersonaId,
+    knowledgeStore.docs
+  );
 
   const navigateTo = useCallback(
     (nextTab: NavTab) => {
@@ -203,18 +219,31 @@ export function App() {
   const sidebarOpen =
     activeTab === "settings"
       ? settingsSidebarOpen
-      : activeTab === "user"
-        ? userSidebarOpen
-        : historyOpen;
+      : activeTab === "library"
+        ? librarySidebarOpen
+        : activeTab === "memory"
+          ? memorySidebarOpen
+          : activeTab === "user"
+            ? userSidebarOpen
+            : historyOpen;
 
   const handleToggleSidebar = () => {
     if (activeTab === "settings") {
       setSettingsSidebarOpen((v) => !v);
+    } else if (activeTab === "library") {
+      setLibrarySidebarOpen((v) => !v);
+    } else if (activeTab === "memory") {
+      setMemorySidebarOpen((v) => !v);
     } else if (activeTab === "user") {
       setUserSidebarOpen((v) => !v);
     } else {
       handleToggleChatHistory();
     }
+  };
+
+  const handleOpenThreadFromHub = (threadId: string) => {
+    chat.selectThread(threadId);
+    navigateTo("chat");
   };
 
   const displayName = profile.displayName || settings.userName || "user";
@@ -281,6 +310,14 @@ export function App() {
           onCloseChat={() => navigateTo("home")}
           threads={chat.threads}
           activeThread={chat.activeThread}
+          personas={personaStore.personas}
+          activePersona={chat.activePersona}
+          contextStats={chat.contextStats}
+          isSummarizing={chat.isSummarizing}
+          onSelectPersona={chat.setThreadPersona}
+          onNewChatWithPersona={(personaId) => chat.createNewChat(personaId)}
+          onSummarizeContext={() => void chat.summarizeContext()}
+          onClearContextSummary={() => chat.clearContextSummary()}
           searchQuery={chat.searchQuery}
           onSearchChange={chat.setSearchQuery}
           isLoading={chat.isLoading}
@@ -306,14 +343,51 @@ export function App() {
         />
       )}
 
+      {displayedTab === "library" && (
+        <LibraryPage
+          docs={knowledgeStore.docs}
+          threads={chat.allThreads}
+          sidebarOpen={librarySidebarOpen}
+          onToggleSidebar={() => setLibrarySidebarOpen((v) => !v)}
+          onCloseLibrary={() => navigateTo("home")}
+          onAddDoc={knowledgeStore.addDoc}
+          onToggleDocEnabled={knowledgeStore.toggleDocEnabled}
+          onDeleteDoc={knowledgeStore.deleteDoc}
+          onOpenThread={handleOpenThreadFromHub}
+        />
+      )}
+
+      {displayedTab === "memory" && (
+        <MemoryHubPage
+          profile={profile}
+          settings={settings}
+          threads={chat.allThreads}
+          docs={knowledgeStore.docs}
+          sidebarOpen={memorySidebarOpen}
+          onToggleSidebar={() => setMemorySidebarOpen((v) => !v)}
+          onCloseMemory={() => navigateTo("home")}
+          onToggleMemoryEnabled={(enabled) => updateSettings({ sendContextMemory: enabled })}
+          onAddFact={addPersonalFact}
+          onUpdateFact={updatePersonalFact}
+          onRemoveFact={removePersonalFact}
+          onOpenThread={handleOpenThreadFromHub}
+          onClearThreadSummary={(threadId) => chat.clearContextSummary(threadId)}
+        />
+      )}
+
       {displayedTab === "settings" && (
         <SettingsPage
           settings={settings}
+          personas={personaStore.personas}
+          defaultPersonaId={personaStore.defaultPersonaId}
           threads={chat.allThreads}
           sidebarOpen={settingsSidebarOpen}
           onToggleSidebar={() => setSettingsSidebarOpen((v) => !v)}
           onCloseSettings={() => navigateTo("home")}
           onUpdateSettings={handleUpdateSettings}
+          onSetDefaultPersona={personaStore.setDefaultPersonaId}
+          onAddPersona={personaStore.addPersona}
+          onDeletePersona={personaStore.deletePersona}
           onSyncServerProviders={syncServerProviders}
           onToggleFavoriteModel={toggleFavoriteModel}
           onAddCustomModel={addCustomModel}
@@ -342,7 +416,9 @@ export function App() {
       <FloatingNav
         activeTab={activeTab}
         theme={settings.accentTheme}
+        searchOpen={paletteOpen}
         onNavigate={navigateTo}
+        onOpenSearch={() => setPaletteOpen((v) => !v)}
         userName={displayName}
         avatarStyle={profile.avatarStyle}
         sidebarOpen={sidebarOpen}

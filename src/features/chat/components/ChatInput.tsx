@@ -324,7 +324,7 @@ export function ChatInput({
 
       <form
         onSubmit={handleSubmit}
-        className="flex items-end gap-2 rounded-[26px] border border-violet-200/[0.1] bg-[#181326]/92 px-3 py-2 backdrop-blur-xl transition focus-within:border-violet-400/55 focus-within:shadow-[0_0_28px_-8px_rgba(167,139,250,0.7)]"
+        className="flex items-end gap-1.5 rounded-[26px] border border-violet-200/[0.1] bg-[#181326]/92 px-2.5 py-2 backdrop-blur-xl transition focus-within:border-violet-400/55 focus-within:shadow-[0_0_28px_-8px_rgba(167,139,250,0.7)] sm:gap-2 sm:px-3"
       >
         <input
           ref={fileInputRef}

@@ -13,7 +13,7 @@ export function AboutSection() {
           <div className="flex flex-wrap items-center gap-2.5">
             <h3 className="text-lg font-semibold tracking-tight text-white">Nexus AI</h3>
             <span className="rounded-full border border-violet-300/30 bg-violet-500/20 px-2.5 py-0.5 text-[11px] font-medium text-violet-200">
-              v2.0.1
+              v2.1.0
             </span>
           </div>
           <p className="mt-1 text-xs text-white/60">
@@ -29,7 +29,7 @@ export function AboutSection() {
           { label: "Frontend", value: "Vite 6 · React 18 · TypeScript · Tailwind CSS v4" },
           { label: "Backend Proxy", value: "Node.js · Express · SSE Streaming · AES-256-GCM · Rate Limit" },
           { label: "Penyimpanan", value: "IndexedDB (Riwayat, Notes & Tasks) + Local Storage" },
-          { label: "Fitur Asisten", value: "Multimodal, Voice, Web Search, URL Reader, Auto-Memory, PWA" },
+          { label: "Fitur Asisten", value: "Custom Personas, Live Artifact Preview, Context Meter, Web Search, Auto-Memory, PWA" },
         ].map((item) => (
           <div
             key={item.label}
