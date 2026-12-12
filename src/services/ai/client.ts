@@ -4,6 +4,9 @@ import type {
   ThreadCategory,
 } from "@/types/chat";
 import type {
+  CreateLocalRouterPayload,
+  DetectedLocalRouter,
+  LocalRouterProbeResult,
   ProviderConfig,
   ProviderId,
   ProviderTestResult,
@@ -193,21 +196,79 @@ export async function fetchProvidersFromServer(
 export async function saveProviderOnServer(
   id: ProviderId,
   patch: {
+    label?: string;
+    routerKind?: string;
+    description?: string;
+    dashboardUrl?: string;
     endpoint?: string;
     apiKey?: string;
+    customHeaders?: Record<string, string>;
+    clearCustomHeaders?: boolean;
     enabled?: boolean;
     defaultModel?: string;
     setActive?: boolean;
   },
   baseUrl?: string
 ): Promise<ProvidersListResponse & { provider: ProviderConfig }> {
-  const res = await fetch(`${resolveBase(baseUrl)}/providers/${id}`, {
+  const res = await fetch(`${resolveBase(baseUrl)}/providers/${encodeURIComponent(id)}`, {
     method: "PUT",
     headers: buildHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify(patch),
   });
   if (!res.ok) throw new Error(await parseError(res));
   return (await res.json()) as ProvidersListResponse & { provider: ProviderConfig };
+}
+
+export async function scanLocalRoutersOnServer(
+  baseUrl?: string
+): Promise<{ routers: DetectedLocalRouter[] }> {
+  const res = await fetch(`${resolveBase(baseUrl)}/providers/local-routers/scan`, {
+    headers: buildHeaders(),
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return (await res.json()) as { routers: DetectedLocalRouter[] };
+}
+
+export async function probeLocalRouterOnServer(
+  payload: {
+    endpoint: string;
+    apiKey?: string;
+    customHeaders?: Record<string, string>;
+  },
+  baseUrl?: string
+): Promise<LocalRouterProbeResult> {
+  const res = await fetch(`${resolveBase(baseUrl)}/providers/local-routers/probe`, {
+    method: "POST",
+    headers: buildHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return (await res.json()) as LocalRouterProbeResult;
+}
+
+export async function createLocalRouterOnServer(
+  payload: CreateLocalRouterPayload,
+  baseUrl?: string
+): Promise<ProvidersListResponse & { provider: ProviderConfig }> {
+  const res = await fetch(`${resolveBase(baseUrl)}/providers/local-routers`, {
+    method: "POST",
+    headers: buildHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return (await res.json()) as ProvidersListResponse & { provider: ProviderConfig };
+}
+
+export async function deleteLocalRouterOnServer(
+  id: ProviderId,
+  baseUrl?: string
+): Promise<ProvidersListResponse & { deleted: string }> {
+  const res = await fetch(`${resolveBase(baseUrl)}/providers/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    headers: buildHeaders(),
+  });
+  if (!res.ok) throw new Error(await parseError(res));
+  return (await res.json()) as ProvidersListResponse & { deleted: string };
 }
 
 export async function setActiveProviderOnServer(
@@ -227,7 +288,7 @@ export async function deleteProviderKeyOnServer(
   id: ProviderId,
   baseUrl?: string
 ): Promise<ProvidersListResponse & { provider: ProviderConfig }> {
-  const res = await fetch(`${resolveBase(baseUrl)}/providers/${id}/key`, {
+  const res = await fetch(`${resolveBase(baseUrl)}/providers/${encodeURIComponent(id)}/key`, {
     method: "DELETE",
     headers: buildHeaders(),
   });
@@ -237,10 +298,14 @@ export async function deleteProviderKeyOnServer(
 
 export async function testProviderOnServer(
   id: ProviderId,
-  override?: { apiKey?: string; endpoint?: string },
+  override?: {
+    apiKey?: string;
+    endpoint?: string;
+    customHeaders?: Record<string, string>;
+  },
   baseUrl?: string
 ): Promise<ProviderTestResult> {
-  const res = await fetch(`${resolveBase(baseUrl)}/providers/${id}/test`, {
+  const res = await fetch(`${resolveBase(baseUrl)}/providers/${encodeURIComponent(id)}/test`, {
     method: "POST",
     headers: buildHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify(override ?? {}),

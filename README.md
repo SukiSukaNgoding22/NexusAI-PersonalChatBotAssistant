@@ -23,9 +23,12 @@ Nexus AI adalah asisten AI personal berbasis web browser dengan antarmuka glassm
   - **Library / Knowledge Base**: Simpan dokumen lokal (`.md`, `.txt`, kode) dengan pencocokan konteks otomatis (*local RAG*), pesan yang di-bookmark, serta galeri artifact HTML/SVG/Mermaid & lampiran.
   - **Memory Hub**: Pusat pengelolaan memori personal (tambah, edit, filter, jeda injeksi ke AI), daftar ringkasan thread, dan pratinjau konteks aktif.
   - **Quick Search & Command Palette** (`Ctrl+K`) langsung dari sidebar kiri dan pintasan chat baru (`Ctrl+Shift+N`).
-- **Multi-Provider Backend Proxy**:
-  - Mendukung **Google Gemini**, **OpenAI**, **Anthropic Claude**, **OpenRouter**, **Groq**, **Ollama (lokal)**, **Custom OpenAI-compatible**, dan **Mock**.
-  - API key tersimpan di sisi server (opsional terenkripsi **AES-256-GCM**) dan tidak pernah dikirim mentah ke frontend.
+- **Multi-Provider Backend Proxy & Router AI Lokal**:
+  - **Koneksi Router Lokal (`+ Tambah Router Lokal` & `Scan Router Lokal`)**:
+    - Auto-scan port router lokal di `127.0.0.1` dan preset cepat untuk **9Router** (`:20128`), **xRouter** (`:8800` / `:8080`), **CLIProxyAPI** (`:8317`), **LocalRouter** (`:3625`), **LiteLLM Proxy** (`:4000`), **LM Studio** (`:1234`), **vLLM** (`:8000`), maupun endpoint OpenAI-compatible lokal/LAN kustom.
+    - Mendukung deteksi model otomatis (`/v1/models`), API Key opsional, Custom Headers opsional, serta tautan cepat ke dashboard router lokal.
+  - Mendukung juga **Google Gemini**, **OpenAI**, **Anthropic Claude**, **OpenRouter**, **Groq**, **Ollama (lokal)**, **Custom OpenAI-compatible**, dan **Mock**.
+  - API key dan konfigurasi router tersimpan di sisi server (opsional terenkripsi **AES-256-GCM**) dan tidak pernah dikirim mentah ke frontend.
   - Dilengkapi **Rate Limiter**, **SSRF Protection** multi-hop redirect + batas ukuran respons 1.5 MB, serta default bind ke `127.0.0.1`.
 - **Tampilan & Personalisasi**:
   - 3 tema terintegrasi (**Default Ungu**, **Dark**, **Light**).

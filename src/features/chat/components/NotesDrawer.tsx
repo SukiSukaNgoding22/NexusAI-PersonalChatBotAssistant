@@ -56,13 +56,11 @@ export function NotesDrawer({
         tabIndex={open ? 0 : -1}
         aria-label="Tutup panel Notes & Tasks"
         onClick={onClose}
-        className={`absolute inset-0 bg-black/50 backdrop-blur-xs transition-opacity duration-300 ${
-          open ? "opacity-100" : "opacity-0"
-        }`}
+        className={`nx-modal-backdrop absolute inset-0 ${open ? "opacity-100" : "opacity-0"}`}
       />
 
       <aside
-        className={`relative z-10 flex h-full w-full max-w-sm flex-col border-l border-violet-200/[0.1] bg-[#100d1a]/95 p-5 backdrop-blur-2xl shadow-2xl transition-all duration-[420ms] ease-[cubic-bezier(0.16,1,0.3,1)] ${
+        className={`nx-panel relative z-10 flex h-full w-full max-w-sm flex-col border-l p-5 backdrop-blur-2xl shadow-2xl transition-all duration-[420ms] ease-[cubic-bezier(0.16,1,0.3,1)] ${
           open
             ? "translate-x-0 scale-100 opacity-100"
             : "translate-x-full scale-[0.98] opacity-0"

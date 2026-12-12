@@ -1,10 +1,15 @@
 import { useCallback, useState } from "react";
 import { loadFromStorage, saveToStorage } from "@/services/storage/localStorage";
-import type { AssistantSettings, ProviderConfig, ProviderId } from "@/types/settings";
+import type {
+  AssistantSettings,
+  BuiltinProviderId,
+  ProviderConfig,
+  ProviderId,
+} from "@/types/settings";
 
 const STORAGE_KEY = "nexus.settings.v1";
 
-export const DEFAULT_PROVIDERS: Record<ProviderId, ProviderConfig> = {
+export const DEFAULT_PROVIDERS: Record<BuiltinProviderId, ProviderConfig> = {
   gemini: {
     id: "gemini",
     label: "Google Gemini",
@@ -47,7 +52,7 @@ export const DEFAULT_PROVIDERS: Record<ProviderId, ProviderConfig> = {
   openrouter: {
     id: "openrouter",
     label: "OpenRouter",
-    description: "Satu API key untuk akses ratusan model (GPT, Claude, Gemini, DeepSeek).",
+    description: "Satu API key untuk ratusan model (GPT, Claude, Llama, DeepSeek, dll.).",
     endpoint: "https://openrouter.ai/api/v1",
     defaultModel: "openai/gpt-4o-mini",
     requiresKey: true,
@@ -86,7 +91,7 @@ export const DEFAULT_PROVIDERS: Record<ProviderId, ProviderConfig> = {
   custom: {
     id: "custom",
     label: "Custom (OpenAI-Compatible)",
-    description: "Sambungkan provider lain (DeepSeek, Mistral, Together, LM Studio, dll.).",
+    description: "Sambungkan provider lain (DeepSeek, Mistral, Together, dll.).",
     endpoint: "https://api.deepseek.com/v1",
     defaultModel: "deepseek-chat",
     requiresKey: true,
@@ -142,17 +147,23 @@ export const DEFAULT_SETTINGS: AssistantSettings = {
 function mergeSettings(raw: Partial<AssistantSettings> | null): AssistantSettings {
   if (!raw) return DEFAULT_SETTINGS;
 
-  const mergedProviders = { ...DEFAULT_PROVIDERS };
+  const mergedProviders: Record<string, ProviderConfig> = { ...DEFAULT_PROVIDERS };
   if (raw.providers) {
-    (Object.keys(DEFAULT_PROVIDERS) as ProviderId[]).forEach((id) => {
-      if (raw.providers?.[id]) {
-        mergedProviders[id] = { ...DEFAULT_PROVIDERS[id], ...raw.providers[id] };
+    for (const [id, entry] of Object.entries(raw.providers)) {
+      if (!entry) continue;
+      if (id in DEFAULT_PROVIDERS) {
+        mergedProviders[id] = {
+          ...DEFAULT_PROVIDERS[id as BuiltinProviderId],
+          ...entry,
+        };
+      } else if (id.startsWith("router:")) {
+        mergedProviders[id] = entry;
       }
-    });
+    }
   }
 
   const activeProvider: ProviderId =
-    raw.activeProvider && raw.activeProvider in DEFAULT_PROVIDERS
+    raw.activeProvider && raw.activeProvider in mergedProviders
       ? raw.activeProvider
       : DEFAULT_SETTINGS.activeProvider;
 
@@ -199,15 +210,20 @@ export function useSettingsStore() {
   const syncServerProviders = useCallback(
     (activeProvider: ProviderId, serverList: ProviderConfig[]) => {
       setSettings((prev) => {
-        const providers = { ...prev.providers };
+        // Mulai dari built-in agar router:* yang sudah dihapus di server ikut terhapus
+        const providers: Record<string, ProviderConfig> = { ...DEFAULT_PROVIDERS };
         for (const item of serverList) {
           if (item.id in providers) {
             providers[item.id] = { ...providers[item.id], ...item };
+          } else {
+            providers[item.id] = item;
           }
         }
+        const resolvedActive: ProviderId =
+          activeProvider in providers ? activeProvider : "mock";
         const next: AssistantSettings = {
           ...prev,
-          activeProvider,
+          activeProvider: resolvedActive,
           providers,
         };
         saveToStorage(STORAGE_KEY, next);
@@ -220,11 +236,13 @@ export function useSettingsStore() {
   const updateProvider = useCallback(
     (id: ProviderId, patch: Partial<ProviderConfig>) => {
       setSettings((prev) => {
+        const existing = prev.providers[id];
+        if (!existing) return prev;
         const next: AssistantSettings = {
           ...prev,
           providers: {
             ...prev.providers,
-            [id]: { ...prev.providers[id], ...patch },
+            [id]: { ...existing, ...patch },
           },
         };
         saveToStorage(STORAGE_KEY, next);

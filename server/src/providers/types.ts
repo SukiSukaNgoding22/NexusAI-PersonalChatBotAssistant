@@ -1,4 +1,4 @@
-export type ProviderId =
+export type BuiltinProviderId =
   | "gemini"
   | "openai"
   | "anthropic"
@@ -7,6 +7,11 @@ export type ProviderId =
   | "ollama"
   | "custom"
   | "mock";
+
+export type LocalRouterId = `router:${string}`;
+export type ProviderId = BuiltinProviderId | LocalRouterId;
+
+export type ProviderKeySource = "saved" | "env" | "none";
 
 export interface MessageAttachment {
   id: string;
@@ -56,6 +61,10 @@ export interface ProviderRuntimeConfig {
   envVar: string;
   apiKey: string;
   enabled: boolean;
+  isLocalRouter?: boolean;
+  routerKind?: string;
+  dashboardUrl?: string;
+  customHeaders: Record<string, string>;
 }
 
 export interface PublicProviderInfo {
@@ -68,8 +77,78 @@ export interface PublicProviderInfo {
   envVar: string;
   enabled: boolean;
   hasApiKey: boolean;
-  keySource: "saved" | "env" | "none";
+  keySource: ProviderKeySource;
   maskedKey: string;
+  isLocalRouter?: boolean;
+  routerKind?: string;
+  dashboardUrl?: string;
+  hasCustomHeaders?: boolean;
+  customHeaderNames?: string[];
+}
+
+export interface CreateLocalRouterInput {
+  id?: string;
+  label: string;
+  routerKind?: string;
+  description?: string;
+  endpoint: string;
+  dashboardUrl?: string;
+  defaultModel?: string;
+  apiKey?: string;
+  customHeaders?: Record<string, string>;
+  setActive?: boolean;
+}
+
+export interface SaveProviderPatchInput {
+  label?: string;
+  routerKind?: string;
+  description?: string;
+  dashboardUrl?: string;
+  endpoint?: string;
+  apiKey?: string;
+  customHeaders?: Record<string, string>;
+  clearCustomHeaders?: boolean;
+  enabled?: boolean;
+  defaultModel?: string;
+  setActive?: boolean;
+}
+
+export interface LocalRouterPreset {
+  id: string;
+  label: string;
+  routerKind: string;
+  badge: string;
+  description: string;
+  endpoint: string;
+  dashboardUrl?: string;
+  defaultModel: string;
+  guide: string;
+}
+
+export interface LocalRouterProbeResult {
+  ok: boolean;
+  reachable: boolean;
+  requiresAuth: boolean;
+  latencyMs: number;
+  resolvedEndpoint: string;
+  models: string[];
+  message: string;
+}
+
+export interface DetectedLocalRouter {
+  presetId: string;
+  label: string;
+  routerKind: string;
+  badge: string;
+  description: string;
+  endpoint: string;
+  dashboardUrl?: string;
+  reachable: boolean;
+  requiresAuth: boolean;
+  latencyMs: number;
+  models: string[];
+  suggestedModel: string;
+  alreadyAddedId?: LocalRouterId;
 }
 
 export interface ProviderTestResult {

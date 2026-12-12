@@ -6,7 +6,7 @@ export type SettingsSectionId =
   | "privacy"
   | "about";
 
-export type ProviderId =
+export type BuiltinProviderId =
   | "gemini"
   | "openai"
   | "anthropic"
@@ -15,6 +15,11 @@ export type ProviderId =
   | "ollama"
   | "custom"
   | "mock";
+
+export type LocalRouterId = `router:${string}`;
+export type ProviderId = BuiltinProviderId | LocalRouterId;
+
+export type ProviderKeySource = "saved" | "env" | "none";
 
 export type ChatDensity = "comfortable" | "compact";
 export type FontSizeOption = "sm" | "base" | "lg";
@@ -31,8 +36,52 @@ export interface ProviderConfig {
   envVar: string;
   enabled: boolean;
   hasApiKey: boolean;
-  keySource: "saved" | "env" | "none";
+  keySource: ProviderKeySource;
   maskedKey: string;
+  isLocalRouter?: boolean;
+  routerKind?: string;
+  dashboardUrl?: string;
+  hasCustomHeaders?: boolean;
+  customHeaderNames?: string[];
+}
+
+export interface CreateLocalRouterPayload {
+  id?: string;
+  label: string;
+  routerKind?: string;
+  description?: string;
+  endpoint: string;
+  dashboardUrl?: string;
+  defaultModel?: string;
+  apiKey?: string;
+  customHeaders?: Record<string, string>;
+  setActive?: boolean;
+}
+
+export interface LocalRouterProbeResult {
+  ok: boolean;
+  reachable: boolean;
+  requiresAuth: boolean;
+  latencyMs: number;
+  resolvedEndpoint: string;
+  models: string[];
+  message: string;
+}
+
+export interface DetectedLocalRouter {
+  presetId: string;
+  label: string;
+  routerKind: string;
+  badge: string;
+  description: string;
+  endpoint: string;
+  dashboardUrl?: string;
+  reachable: boolean;
+  requiresAuth: boolean;
+  latencyMs: number;
+  models: string[];
+  suggestedModel: string;
+  alreadyAddedId?: LocalRouterId;
 }
 
 export interface ProviderTestResult {
@@ -49,13 +98,13 @@ export interface AssistantSettings {
   // AI Providers
   activeProvider: ProviderId;
   proxyBaseUrl: string;
-  providers: Record<ProviderId, ProviderConfig>;
+  providers: Record<string, ProviderConfig>;
 
   // Models
   model: string;
   favoriteModels: string[];
   customModels: string[];
-  discoveredModels: Partial<Record<ProviderId, string[]>>;
+  discoveredModels: Partial<Record<string, string[]>>;
 
   // AI Behavior
   systemPrompt: string;

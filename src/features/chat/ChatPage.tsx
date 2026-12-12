@@ -174,7 +174,7 @@ export function ChatPage({
           tabIndex={mobileHistoryOpen ? 0 : -1}
           aria-label="Tutup drawer History"
           onClick={onCloseMobileHistory}
-          className={`absolute inset-0 bg-black/60 backdrop-blur-xs transition-opacity duration-300 ${
+          className={`nx-modal-backdrop absolute inset-0 ${
             mobileHistoryOpen ? "opacity-100" : "opacity-0"
           }`}
         />

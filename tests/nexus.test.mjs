@@ -3,7 +3,23 @@ import { describe, it } from "node:test";
 
 import { buildHeuristicTitle, detectCategory } from "../server/dist/providers/title.js";
 import { isBlockedHost } from "../server/dist/routes/tools.js";
-import { isProviderId, maskApiKey } from "../server/dist/providers/store.js";
+import {
+  createLocalRouter,
+  deleteLocalRouter,
+  deleteSavedProviderKey,
+  getPublicProviderInfo,
+  isLocalRouterIdFormat,
+  isProviderId,
+  maskApiKey,
+  sanitizeCustomHeaders,
+  slugifyLocalRouterId,
+} from "../server/dist/providers/store.js";
+import {
+  LOCAL_ROUTER_PRESETS,
+  normalizeLocalRouterEndpoint,
+  parseModelsListResponse,
+  validateLocalRouterUrl,
+} from "../server/dist/providers/localRouters.js";
 import { extractPublicUrls, parseAssistantDirectives } from "../src/services/tools/index.ts";
 import { detectMemoryCandidate } from "../src/services/memory/index.ts";
 import {
@@ -68,11 +84,108 @@ describe("Provider Store Utilities", () => {
     assert.equal(maskApiKey("AIzaSyDummyKey123456789"), "AIza••••6789");
   });
 
-  it("memvalidasi provider ID yang didukung", () => {
+  it("memvalidasi provider ID dan router lokal ID yang didukung", () => {
     assert.equal(isProviderId("gemini"), true);
     assert.equal(isProviderId("openai"), true);
+    assert.equal(isProviderId("openrouter"), true);
     assert.equal(isProviderId("unknown-provider"), false);
     assert.equal(isProviderId(null), false);
+    assert.equal(isLocalRouterIdFormat("router:9router"), true);
+    assert.equal(isLocalRouterIdFormat("router:xrouter-local"), true);
+    assert.equal(isLocalRouterIdFormat("router:INVALID!"), false);
+    assert.equal(slugifyLocalRouterId("9Router Local"), "router:9router-local");
+  });
+
+  it("menyaring header hop-by-hop berbahaya dan menyimpan custom header yang valid", () => {
+    const clean = sanitizeCustomHeaders({
+      Host: "evil.example",
+      "Content-Length": "999",
+      "X-Router-Tier": "fast",
+      "X-Client": "nexus",
+      "Bad Header": "ignored",
+    });
+    assert.deepEqual(clean, {
+      "X-Router-Tier": "fast",
+      "X-Client": "nexus",
+    });
+  });
+
+  it("mendukung siklus buat, hapus API key, dan hapus router lokal dinamis", () => {
+    const created = createLocalRouter({
+      id: "router:test-9router-temp",
+      label: "9Router Test",
+      routerKind: "9router",
+      endpoint: "http://127.0.0.1:20128/v1/chat/completions",
+      dashboardUrl: "http://127.0.0.1:20128/dashboard",
+      defaultModel: "kr/claude-sonnet-4",
+      apiKey: "sk-9router-secret-1234",
+      customHeaders: { "X-Router-Tier": "pro" },
+    });
+
+    try {
+      assert.equal(created.id, "router:test-9router-temp");
+      assert.equal(created.isLocalRouter, true);
+      assert.equal(created.routerKind, "9router");
+      assert.equal(created.endpoint, "http://127.0.0.1:20128/v1");
+      assert.equal(created.requiresKey, false);
+      assert.equal(created.hasApiKey, true);
+      assert.equal(created.maskedKey, "sk-9••••1234");
+      assert.deepEqual(created.customHeaderNames, ["X-Router-Tier"]);
+      assert.equal(isProviderId("router:test-9router-temp"), true);
+
+      const cleared = deleteSavedProviderKey("router:test-9router-temp");
+      assert.equal(cleared.hasApiKey, false);
+      assert.equal(cleared.hasCustomHeaders, false);
+
+      const fetched = getPublicProviderInfo("router:test-9router-temp");
+      assert.equal(fetched.label, "9Router Test");
+      assert.equal(fetched.dashboardUrl, "http://127.0.0.1:20128/dashboard");
+    } finally {
+      const removed = deleteLocalRouter("router:test-9router-temp");
+      assert.equal(removed, true);
+      assert.equal(isProviderId("router:test-9router-temp"), false);
+    }
+  });
+});
+
+describe("Local Router Presets & Endpoint Utilities", () => {
+  it("menyediakan preset bawaan untuk 9Router, xRouter, CLIProxyAPI, dan LiteLLM", () => {
+    const ids = LOCAL_ROUTER_PRESETS.map((p) => p.id);
+    assert.ok(ids.includes("9router"));
+    assert.ok(ids.includes("xrouter"));
+    assert.ok(ids.includes("cliproxyapi"));
+    assert.ok(ids.includes("litellm"));
+  });
+
+  it("menormalisasi dan memvalidasi endpoint router lokal dengan benar", () => {
+    assert.equal(
+      normalizeLocalRouterEndpoint("http://localhost:20128/v1/chat/completions"),
+      "http://localhost:20128/v1"
+    );
+    assert.equal(
+      normalizeLocalRouterEndpoint("http://127.0.0.1:8800/v1/models/"),
+      "http://127.0.0.1:8800/v1"
+    );
+    assert.equal(
+      validateLocalRouterUrl("http://192.168.1.20:4000/v1/"),
+      "http://192.168.1.20:4000/v1"
+    );
+    assert.throws(() => validateLocalRouterUrl("ftp://127.0.0.1:20128/v1"));
+  });
+
+  it("mem-parse daftar model dari format OpenAI data[], models[], maupun array langsung", () => {
+    assert.deepEqual(
+      parseModelsListResponse({ data: [{ id: "auto" }, { id: "kr/claude-sonnet-4" }, { id: "auto" }] }),
+      ["auto", "kr/claude-sonnet-4"]
+    );
+    assert.deepEqual(
+      parseModelsListResponse({ models: [{ name: "router-tool-rl" }] }),
+      ["router-tool-rl"]
+    );
+    assert.deepEqual(
+      parseModelsListResponse([{ id: "local-llama" }]),
+      ["local-llama"]
+    );
   });
 });
 

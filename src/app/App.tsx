@@ -122,7 +122,7 @@ export function App() {
     };
   }, []);
 
-  // Sinkronkan status provider (API key tersimpan & activeProvider) dari backend saat app dimuat
+  // Sinkronkan status provider (router lokal, API key tersimpan & activeProvider) dari backend saat app dimuat
   useEffect(() => {
     void fetchProvidersFromServer(settings.proxyBaseUrl)
       .then((data) => {
@@ -437,29 +437,37 @@ export function App() {
       />
 
       {/* Overlay kunci sesi otomatis (Idle Lock) */}
-      {isLocked && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-6 backdrop-blur-xl">
-          <div className="nx-panel max-w-sm rounded-3xl border p-7 text-center">
-            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-400 via-purple-500 to-fuchsia-500 text-white shadow-[0_0_24px_-4px_rgba(167,139,250,0.8)]">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" className="h-6 w-6">
-                <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
-                <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-              </svg>
-            </div>
-            <h2 className="text-base font-semibold text-white">Sesi Nexus Terkunci</h2>
-            <p className="mt-1.5 text-xs text-white/55">
-              Terkunci otomatis karena tidak ada aktivitas selama {profile.idleLock}.
-            </p>
-            <button
-              type="button"
-              onClick={() => setIsLocked(false)}
-              className="nx-keep-white nx-btn-primary mt-5 w-full rounded-full py-2.5 text-xs font-medium text-white transition hover:brightness-110"
-            >
-              Buka Kembali Sesi
-            </button>
+      <div
+        aria-hidden={!isLocked}
+        className={`nx-modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-6 ${
+          isLocked ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"
+        }`}
+      >
+        <div
+          className={`nx-panel nx-modal-box max-w-sm rounded-3xl border p-7 text-center shadow-2xl ${
+            isLocked ? "translate-y-0 scale-100 opacity-100" : "translate-y-3 scale-[0.96] opacity-0"
+          }`}
+        >
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-400 via-purple-500 to-fuchsia-500 text-white shadow-[0_0_24px_-4px_rgba(167,139,250,0.8)]">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" className="h-6 w-6">
+              <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+              <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+            </svg>
           </div>
+          <h2 className="text-base font-semibold text-white">Sesi Nexus Terkunci</h2>
+          <p className="mt-1.5 text-xs text-white/55">
+            Terkunci otomatis karena tidak ada aktivitas selama {profile.idleLock}.
+          </p>
+          <button
+            type="button"
+            tabIndex={isLocked ? 0 : -1}
+            onClick={() => setIsLocked(false)}
+            className="nx-keep-white nx-btn-primary mt-5 w-full rounded-full py-2.5 text-xs font-medium text-white transition hover:brightness-110"
+          >
+            Buka Kembali Sesi
+          </button>
         </div>
-      )}
+      </div>
     </main>
   );
 }

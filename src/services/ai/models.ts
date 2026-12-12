@@ -16,8 +16,8 @@ export const MODEL_CATALOG: ModelCatalogItem[] = [
   { id: "claude-sonnet-4-20250514", provider: "anthropic", tag: "Anthropic", note: "Sangat kuat untuk software engineering & penjelasan terstruktur." },
   { id: "claude-3-5-haiku-latest", provider: "anthropic", tag: "Anthropic", note: "Ringan dan sangat responsif untuk tugas harian." },
   { id: "openai/gpt-4o-mini", provider: "openrouter", tag: "OpenRouter", note: "Akses GPT-4o Mini lewat 1 API key OpenRouter." },
+  { id: "meta-llama/llama-3.3-70b-instruct:free", provider: "openrouter", tag: "OpenRouter Free", note: "Model gratis (:free) di OpenRouter." },
   { id: "anthropic/claude-3.7-sonnet", provider: "openrouter", tag: "OpenRouter", note: "Akses Claude 3.7 Sonnet lewat OpenRouter." },
-  { id: "deepseek/deepseek-chat", provider: "openrouter", tag: "OpenRouter", note: "Akses DeepSeek V3 lewat OpenRouter." },
   { id: "llama-3.3-70b-versatile", provider: "groq", tag: "Groq", note: "Inferensi super cepat untuk Llama 3.3 70B di Groq." },
   { id: "deepseek-r1-distill-llama-70b", provider: "groq", tag: "Groq", note: "Reasoning cepat lewat Groq." },
   { id: "deepseek-chat", provider: "custom", tag: "Custom", note: "DeepSeek V3 lewat endpoint OpenAI-compatible." },
@@ -34,13 +34,18 @@ export function getAvailableModelGroups(settings: AssistantSettings): AvailableM
   const allProviders = Object.values(settings.providers);
 
   // Provider dianggap tersedia jika:
-  // - butuh API key DAN hasApiKey === true
-  // - ollama dan (enabled atau sedang activeProvider)
-  // - mock hanya jika sedang activeProvider dan tidak ada provider sungguhan lain yang punya key
+  // - router lokal dinamis (isLocalRouter) yang aktif/enabled
+  // - sudah menyimpan API key (hasApiKey === true)
+  // - tidak butuh API key (ollama) dan enabled / sedang activeProvider
+  // - mock hanya jika tidak ada provider sungguhan lain yang siap
   const realReady = allProviders.filter((p) => {
     if (p.id === "mock") return false;
-    if (p.requiresKey) return p.hasApiKey;
-    return p.enabled || p.id === settings.activeProvider;
+    if (p.isLocalRouter) return p.enabled || p.id === settings.activeProvider;
+    if (p.hasApiKey) return true;
+    if (!p.requiresKey) {
+      return p.enabled || p.id === settings.activeProvider;
+    }
+    return false;
   });
 
   const activeProviders =
@@ -48,10 +53,12 @@ export function getAvailableModelGroups(settings: AssistantSettings): AvailableM
       ? realReady
       : allProviders.filter((p) => p.id === settings.activeProvider);
 
-  // Urutkan agar activeProvider tampil paling atas
+  // Urutkan agar activeProvider tampil paling atas, diikuti router lokal
   activeProviders.sort((a, b) => {
     if (a.id === settings.activeProvider) return -1;
     if (b.id === settings.activeProvider) return 1;
+    if (a.isLocalRouter && !b.isLocalRouter) return -1;
+    if (!a.isLocalRouter && b.isLocalRouter) return 1;
     return 0;
   });
 
@@ -61,7 +68,7 @@ export function getAvailableModelGroups(settings: AssistantSettings): AvailableM
     const customForActive =
       provider.id === settings.activeProvider ? settings.customModels : [];
 
-    // Jika ada daftar model live hasil Test Koneksi dari provider tersebut, prioritaskan itu
+    // Prioritaskan daftar model live hasil Deteksi / Test Koneksi
     const rawList =
       discovered.length > 0
         ? [provider.defaultModel, ...discovered, ...customForActive]

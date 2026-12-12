@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
-import type { AssistantSettings, ProviderId } from "@/types/settings";
+import { MODEL_CATALOG } from "@/services/ai/models";
+import type { AssistantSettings } from "@/types/settings";
 
 interface ModelsSectionProps {
   settings: AssistantSettings;
@@ -7,18 +8,6 @@ interface ModelsSectionProps {
   onToggleFavorite: (modelId: string) => void;
   onAddCustomModel: (modelId: string) => void;
 }
-
-const CATALOG: { id: string; provider: ProviderId; tag: string; note: string }[] = [
-  { id: "gemini-2.5-flash", provider: "gemini", tag: "Gemini", note: "Respons cepat untuk percakapan harian & tugas ringan." },
-  { id: "gemini-2.5-pro", provider: "gemini", tag: "Gemini", note: "Analisis mendalam, dokumen panjang, dan coding kompleks." },
-  { id: "gpt-4o-mini", provider: "openai", tag: "OpenAI", note: "Ringan dan hemat token untuk tugas cepat." },
-  { id: "gpt-4o", provider: "openai", tag: "OpenAI", note: "Serba bisa untuk brainstorming, penulisan, dan kode." },
-  { id: "claude-sonnet-4-20250514", provider: "anthropic", tag: "Anthropic", note: "Sangat kuat untuk software engineering & penjelasan terstruktur." },
-  { id: "openai/gpt-4o-mini", provider: "openrouter", tag: "OpenRouter", note: "Akses GPT-4o Mini lewat 1 API key OpenRouter." },
-  { id: "llama-3.3-70b-versatile", provider: "groq", tag: "Groq", note: "Inferensi super cepat untuk Llama 3.3 70B di Groq." },
-  { id: "deepseek-chat", provider: "custom", tag: "Custom", note: "DeepSeek V3 lewat endpoint OpenAI-compatible." },
-  { id: "llama3.2", provider: "ollama", tag: "Ollama", note: "Model lokal privat lewat Ollama tanpa kirim data ke cloud." },
-];
 
 export function ModelsSection({
   settings,
@@ -28,8 +17,22 @@ export function ModelsSection({
 }: ModelsSectionProps) {
   const [customInput, setCustomInput] = useState("");
 
+  const localRouterModels = Object.values(settings.providers)
+    .filter((p) => p.isLocalRouter)
+    .flatMap((router) => {
+      const discovered = settings.discoveredModels?.[router.id] ?? [];
+      const ids = Array.from(new Set([router.defaultModel, ...discovered].filter(Boolean)));
+      return ids.map((id) => ({
+        id,
+        provider: router.id,
+        tag: router.label,
+        note: `Model dari router lokal ${router.label} (${router.endpoint}).`,
+      }));
+    });
+
   const allModels = [
-    ...CATALOG,
+    ...localRouterModels,
+    ...MODEL_CATALOG,
     ...settings.customModels.map((id) => ({
       id,
       provider: settings.activeProvider,
@@ -116,7 +119,7 @@ export function ModelsSection({
           const isFav = settings.favoriteModels.includes(item.id);
           return (
             <div
-              key={item.id}
+              key={`${item.provider}-${item.id}`}
               className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-3.5 transition ${
                 isDefault
                   ? "border-violet-300/45 bg-[#221936]/90"

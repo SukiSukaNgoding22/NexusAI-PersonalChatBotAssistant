@@ -133,8 +133,8 @@ export function CommandPalette({
   return (
     <div
       aria-hidden={!open}
-      className={`fixed inset-0 z-50 flex items-start justify-center px-4 pt-[14vh] transition-opacity duration-250 ${
-        open ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"
+      className={`fixed inset-0 z-50 flex items-start justify-center px-4 pt-[14vh] ${
+        open ? "pointer-events-auto" : "pointer-events-none"
       }`}
     >
       <button
@@ -142,12 +142,12 @@ export function CommandPalette({
         tabIndex={open ? 0 : -1}
         aria-label="Tutup Command Palette"
         onClick={onClose}
-        className="absolute inset-0 bg-black/65 backdrop-blur-md"
+        className={`nx-modal-backdrop absolute inset-0 ${open ? "opacity-100" : "opacity-0"}`}
       />
 
       <div
-        className={`nx-panel relative z-10 w-full max-w-lg overflow-hidden rounded-3xl border bg-[#100d1a]/95 shadow-2xl transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-          open ? "translate-y-0 scale-100 opacity-100" : "-translate-y-3 scale-95 opacity-0"
+        className={`nx-panel nx-modal-box relative z-10 w-full max-w-lg overflow-hidden rounded-3xl border shadow-2xl ${
+          open ? "translate-y-0 scale-100 opacity-100" : "translate-y-3 scale-[0.96] opacity-0"
         }`}
       >
         <div className="flex items-center gap-3 border-b border-white/[0.08] px-4 py-3.5">

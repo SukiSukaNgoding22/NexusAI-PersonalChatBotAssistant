@@ -220,6 +220,20 @@
   animation: nx-popup-up 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+/* Backdrop & animasi seragam untuk semua container/menu pop-up */
+.nx-modal-backdrop {
+  background-color: rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  transition: opacity 300ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.nx-modal-box {
+  transition:
+    opacity 300ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 300ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
 .nx-char-in {
   display: inline-block;
   animation: nx-char-in 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
@@ -344,5 +358,9 @@
   .nx-caret {
     animation: none;
     opacity: 1;
+  }
+  .nx-modal-backdrop,
+  .nx-modal-box {
+    transition: none;
   }
 }

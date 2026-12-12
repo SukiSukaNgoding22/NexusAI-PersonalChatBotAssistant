@@ -189,7 +189,7 @@ export function WorkspaceHeader({
 
                 {!hasAnyRealProvider && (
                   <p className="px-2.5 pt-2 text-[11px] leading-relaxed text-white/45">
-                    Belum ada API key provider yang terhubung. Tambahkan di{" "}
+                    Belum ada provider AI yang terhubung (Router Lokal / API Key). Tambahkan di{" "}
                     <button
                       type="button"
                       onClick={() => {

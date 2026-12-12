@@ -7,10 +7,13 @@ import {
   normalizeBase,
   readSSEStream,
 } from "./helpers.js";
+import { probeLocalRouterEndpoint } from "./localRouters.js";
 import {
   getActiveProviderId,
   getProviderRuntimeConfig,
+  isLocalRouterIdFormat,
   isProviderId,
+  sanitizeCustomHeaders,
 } from "./store.js";
 import {
   generateConversationTitleWith,
@@ -92,6 +95,38 @@ async function completeGemini(
   return { reply, model, provider: "gemini", usage };
 }
 
+function buildOpenAIAuthHeaders(
+  config: ProviderRuntimeConfig,
+  extra?: Record<string, string>
+): Record<string, string> {
+  const headers: Record<string, string> = {
+    ...(config.customHeaders ?? {}),
+    ...(extra ?? {}),
+  };
+  if (config.apiKey) {
+    headers.Authorization = `Bearer ${config.apiKey}`;
+  }
+  if (config.id === "openrouter") {
+    headers["HTTP-Referer"] = "http://localhost:5173";
+    headers["X-Title"] = "Nexus AI";
+  }
+  return headers;
+}
+
+function resolveChatCompletionsUrl(endpoint: string): string {
+  const base = normalizeBase(endpoint);
+  if (/\/chat\/completions$/i.test(base)) return base;
+  return `${base}/chat/completions`;
+}
+
+function resolveModelsUrl(endpoint: string): string {
+  const base = normalizeBase(endpoint);
+  if (/\/chat\/completions$/i.test(base)) {
+    return base.replace(/\/chat\/completions$/i, "/models");
+  }
+  return `${base}/models`;
+}
+
 async function completeOpenAICompatible(
   config: ProviderRuntimeConfig,
   input: ChatCompletionInput,
@@ -101,15 +136,8 @@ async function completeOpenAICompatible(
     throw new Error(`API key ${config.label} belum disimpan. Atur di Settings -> AI Providers.`);
   }
   const model = input.model?.trim() || config.defaultModel;
-  const base = normalizeBase(config.endpoint);
-  const url = `${base}/chat/completions`;
-
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
-  if (config.apiKey) headers.Authorization = `Bearer ${config.apiKey}`;
-  if (config.id === "openrouter") {
-    headers["HTTP-Referer"] = "http://localhost:5173";
-    headers["X-Title"] = "Nexus AI";
-  }
+  const url = resolveChatCompletionsUrl(config.endpoint);
+  const headers = buildOpenAIAuthHeaders(config, { "Content-Type": "application/json" });
 
   const res = await fetch(url, {
     method: "POST",
@@ -273,6 +301,10 @@ export async function completeWithProvider(
     : getActiveProviderId();
   const config = getProviderRuntimeConfig(providerId);
 
+  if (isLocalRouterIdFormat(providerId)) {
+    return completeOpenAICompatible(config, input, signal);
+  }
+
   switch (providerId) {
     case "gemini":
       return completeGemini(config, input, signal);
@@ -291,7 +323,7 @@ export async function completeWithProvider(
       const last = lastMsg?.content ?? "";
       const attCount = lastMsg?.attachments?.length ?? 0;
       const attNote = attCount > 0 ? ` (+ ${attCount} lampiran diterima)` : "";
-      const reply = `[Nexus Proxy Mock] Pesan diterima: "${last}"${attNote}. Simpan API key provider sungguhan di **Settings -> AI Providers** untuk jawaban LLM asli.`;
+      const reply = `[Nexus Proxy Mock] Pesan diterima: "${last}"${attNote}. Sambungkan Router Lokal (9Router / xRouter) atau API key di **Settings -> AI Providers** untuk jawaban LLM asli.`;
       return {
         reply,
         model: input.model || "mock",
@@ -392,15 +424,8 @@ async function streamOpenAICompatible(
     throw new Error(`API key ${config.label} belum disimpan. Atur di Settings -> AI Providers.`);
   }
   const model = input.model?.trim() || config.defaultModel;
-  const base = normalizeBase(config.endpoint);
-  const url = `${base}/chat/completions`;
-
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
-  if (config.apiKey) headers.Authorization = `Bearer ${config.apiKey}`;
-  if (config.id === "openrouter") {
-    headers["HTTP-Referer"] = "http://localhost:5173";
-    headers["X-Title"] = "Nexus AI";
-  }
+  const url = resolveChatCompletionsUrl(config.endpoint);
+  const headers = buildOpenAIAuthHeaders(config, { "Content-Type": "application/json" });
 
   const supportsStreamUsage = config.id === "openai" || config.id === "groq";
 
@@ -619,6 +644,10 @@ export async function streamWithProvider(
     : getActiveProviderId();
   const config = getProviderRuntimeConfig(providerId);
 
+  if (isLocalRouterIdFormat(providerId)) {
+    return streamOpenAICompatible(config, input, opts);
+  }
+
   switch (providerId) {
     case "gemini":
       return streamGemini(config, input, opts);
@@ -637,7 +666,7 @@ export async function streamWithProvider(
       const last = lastMsg?.content ?? "";
       const attCount = lastMsg?.attachments?.length ?? 0;
       const attNote = attCount > 0 ? ` (+ ${attCount} lampiran diterima)` : "";
-      const fullText = `[Nexus Proxy Mock] Pesan diterima: "${last}"${attNote}.\n\nStreaming SSE aktif! Sambungkan API key sungguhan di **Settings -> AI Providers** untuk jawaban LLM asli.`;
+      const fullText = `[Nexus Proxy Mock] Pesan diterima: "${last}"${attNote}.\n\nStreaming SSE aktif! Sambungkan Router Lokal (9Router / xRouter) atau API key di **Settings -> AI Providers** untuk jawaban LLM asli.`;
       const tokens = fullText.split(/(\s+)/);
       let reply = "";
       for (const tok of tokens) {
@@ -664,14 +693,23 @@ export async function streamWithProvider(
 
 export async function testProviderConnection(
   providerId: ProviderId,
-  override?: { apiKey?: string; endpoint?: string }
+  override?: {
+    apiKey?: string;
+    endpoint?: string;
+    customHeaders?: Record<string, string>;
+  }
 ): Promise<ProviderTestResult> {
   const started = Date.now();
   const baseConfig = getProviderRuntimeConfig(providerId);
+  const mergedHeaders = {
+    ...(baseConfig.customHeaders ?? {}),
+    ...(override?.customHeaders ? sanitizeCustomHeaders(override.customHeaders) : {}),
+  };
   const config: ProviderRuntimeConfig = {
     ...baseConfig,
     apiKey: override?.apiKey?.trim() || baseConfig.apiKey,
     endpoint: override?.endpoint?.trim() || baseConfig.endpoint,
+    customHeaders: mergedHeaders,
   };
 
   if (providerId === "mock") {
@@ -681,6 +719,22 @@ export async function testProviderConnection(
       latencyMs: Date.now() - started,
       message: "Proxy Mock aktif dan siap menerima pesan simulasi.",
       models: ["mock"],
+    };
+  }
+
+  // Router lokal menggunakan probe khusus agar pesan error jelas & auto-deteksi /v1/models
+  if (isLocalRouterIdFormat(providerId)) {
+    const probe = await probeLocalRouterEndpoint(config.endpoint, {
+      apiKey: config.apiKey || undefined,
+      customHeaders: config.customHeaders,
+      timeoutMs: 8_000,
+    });
+    return {
+      ok: probe.ok,
+      provider: providerId,
+      latencyMs: probe.latencyMs,
+      message: probe.message,
+      models: probe.models,
     };
   }
 
@@ -779,14 +833,10 @@ export async function testProviderConnection(
       };
     }
 
-    const headers: Record<string, string> = {};
-    if (config.apiKey) headers.Authorization = `Bearer ${config.apiKey}`;
-    if (providerId === "openrouter") {
-      headers["HTTP-Referer"] = "http://localhost:5173";
-      headers["X-Title"] = "Nexus AI";
-    }
+    const headers = buildOpenAIAuthHeaders(config);
+    const modelsUrl = resolveModelsUrl(config.endpoint);
 
-    const res = await fetch(`${base}/models`, {
+    const res = await fetch(modelsUrl, {
       headers,
       signal: AbortSignal.timeout(12_000),
     });

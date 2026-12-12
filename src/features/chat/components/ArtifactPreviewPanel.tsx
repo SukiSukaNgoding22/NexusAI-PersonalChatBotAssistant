@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   buildArtifactSrcDoc,
   getArtifactFileExt,
@@ -16,17 +16,38 @@ export function ArtifactPreviewPanel({ artifact, onClose }: ArtifactPreviewPanel
   const [expanded, setExpanded] = useState(false);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [copied, setCopied] = useState(false);
+  const [displayedArtifact, setDisplayedArtifact] = useState<PreviewArtifact | null>(artifact);
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    if (artifact) {
+      setDisplayedArtifact(artifact);
+      let raf2 = 0;
+      const raf1 = window.requestAnimationFrame(() => {
+        raf2 = window.requestAnimationFrame(() => setVisible(true));
+      });
+      return () => {
+        window.cancelAnimationFrame(raf1);
+        if (raf2) window.cancelAnimationFrame(raf2);
+      };
+    }
+    setVisible(false);
+    const timer = window.setTimeout(() => setDisplayedArtifact(null), 280);
+    return () => window.clearTimeout(timer);
+  }, [artifact]);
+
+  const activeArtifact = artifact ?? displayedArtifact;
 
   const srcDoc = useMemo(() => {
-    if (!artifact) return "";
-    return buildArtifactSrcDoc(artifact.kind, artifact.code, canvasBg);
-  }, [artifact, canvasBg]);
+    if (!activeArtifact) return "";
+    return buildArtifactSrcDoc(activeArtifact.kind, activeArtifact.code, canvasBg);
+  }, [activeArtifact, canvasBg]);
 
-  if (!artifact) return null;
+  if (!activeArtifact) return null;
 
   const handleCopy = async () => {
     try {
-      await navigator.clipboard.writeText(artifact.code);
+      await navigator.clipboard.writeText(activeArtifact.code);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1600);
     } catch {
@@ -35,31 +56,31 @@ export function ArtifactPreviewPanel({ artifact, onClose }: ArtifactPreviewPanel
   };
 
   const handleDownload = () => {
-    const ext = getArtifactFileExt(artifact.kind);
+    const ext = getArtifactFileExt(activeArtifact.kind);
     const mime =
-      artifact.kind === "html"
+      activeArtifact.kind === "html"
         ? "text/html"
-        : artifact.kind === "svg"
+        : activeArtifact.kind === "svg"
           ? "image/svg+xml"
           : "text/plain";
-    const blob = new Blob([artifact.code], { type: `${mime};charset=utf-8` });
+    const blob = new Blob([activeArtifact.code], { type: `${mime};charset=utf-8` });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `nexus-artifact-${artifact.kind}${ext}`;
+    a.download = `nexus-artifact-${activeArtifact.kind}${ext}`;
     a.click();
     URL.revokeObjectURL(url);
   };
 
   const panelInner = (
-    <div className="flex h-full flex-col overflow-hidden rounded-[24px] border border-violet-200/[0.12] bg-[#100d1a]/95 backdrop-blur-2xl shadow-[0_18px_50px_-14px_rgba(0,0,0,0.85)]">
+    <div className="nx-panel flex h-full flex-col overflow-hidden rounded-[24px] border backdrop-blur-2xl shadow-2xl">
       {/* Header Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] px-4 py-3">
         <div className="flex min-w-0 items-center gap-2">
           <span className="rounded-md border border-violet-300/30 bg-violet-500/20 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-violet-200">
-            {artifact.kind}
+            {activeArtifact.kind}
           </span>
-          <h2 className="truncate text-xs font-medium text-white">{artifact.title}</h2>
+          <h2 className="truncate text-xs font-medium text-white">{activeArtifact.title}</h2>
         </div>
 
         <div className="flex items-center gap-1">
@@ -208,15 +229,15 @@ export function ArtifactPreviewPanel({ artifact, onClose }: ArtifactPreviewPanel
       <div className="relative flex-1 overflow-hidden bg-[#0b0a14]">
         {viewMode === "preview" ? (
           <iframe
-            key={`${artifact.id}-${canvasBg}-${reloadNonce}`}
-            title={artifact.title}
+            key={`${activeArtifact.id}-${canvasBg}-${reloadNonce}`}
+            title={activeArtifact.title}
             sandbox="allow-scripts"
             srcDoc={srcDoc}
             className="h-full w-full border-0 bg-transparent"
           />
         ) : (
           <pre className="nx-scroll nx-keep-white h-full overflow-auto p-4 font-mono text-xs leading-relaxed text-slate-100">
-            <code>{artifact.code}</code>
+            <code>{activeArtifact.code}</code>
           </pre>
         )}
       </div>
@@ -224,7 +245,7 @@ export function ArtifactPreviewPanel({ artifact, onClose }: ArtifactPreviewPanel
       {/* Footer keamanan sandbox */}
       <div className="flex items-center justify-between border-t border-white/[0.06] px-4 py-2 text-[10px] text-white/45">
         <span>Terisolasi di sandboxed iframe (tanpa akses data aplikasi)</span>
-        <span>{artifact.code.split("\n").length} baris</span>
+        <span>{activeArtifact.code.split("\n").length} baris</span>
       </div>
     </div>
   );
@@ -241,8 +262,20 @@ export function ArtifactPreviewPanel({ artifact, onClose }: ArtifactPreviewPanel
       </aside>
 
       {/* Mobile / Tablet Modal Overlay (< lg) */}
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3 backdrop-blur-sm lg:hidden">
-        <div className="h-[84vh] w-full max-w-2xl">{panelInner}</div>
+      <div
+        onClick={onClose}
+        className={`nx-modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-3 lg:hidden ${
+          visible ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"
+        }`}
+      >
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className={`nx-modal-box h-[84vh] w-full max-w-2xl ${
+            visible ? "translate-y-0 scale-100 opacity-100" : "translate-y-3 scale-[0.96] opacity-0"
+          }`}
+        >
+          {panelInner}
+        </div>
       </div>
     </>
   );
