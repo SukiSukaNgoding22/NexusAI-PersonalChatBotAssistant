@@ -2,7 +2,7 @@
 
 **Beyond Intelligence. Beyond Limits.**
 
-Nexus AI adalah asisten AI personal berbasis web browser dengan antarmuka glassmorphism, visualisasi black hole interaktif di halaman Home, dukungan multi-provider AI melalui backend proxy yang aman, memori personal, serta tools produktivitas bawaan.
+Nexus AI adalah asisten AI personal berbasis web browser dengan antarmuka glassmorphism, visualisasi black hole interaktif di halaman Home, dukungan multi-provider AI dan **Router AI Lokal** (9Router, xRouter, CLIProxyAPI, LiteLLM, LM Studio, dll.) melalui backend proxy yang aman, memori personal, serta tools produktivitas bawaan.
 
 ---
 
@@ -47,14 +47,14 @@ Nexus/
 │   └── src/
 │       ├── config/         # Konfigurasi environment (PORT, HOST, CORS, API keys)
 │       ├── middleware/     # Error handler & Rate Limiter
-│       ├── providers/      # Adaptor provider, helpers, title summarizer, store
+│       ├── providers/      # Adaptor provider, localRouters (scan/preset), helpers, title, store
 │       └── routes/         # /api/health, /api/providers, /api/chat, /api/tools
 ├── src/                    # Frontend (Vite + React 18 + TypeScript + Tailwind v4)
 │   ├── app/                # Root App, ErrorBoundary, dan pendaftaran SW
 │   ├── components/         # Layout (FloatingNav, WorkspaceHeader) & UI (Markdown, Palette)
-│   ├── features/           # Home, Chat, Settings, User
-│   ├── services/           # Klien API, IndexedDB, localStorage, Memory, Tools
-│   ├── store/              # Store Settings, User, Notes & Tasks
+│   ├── features/           # Home, Chat, Library, Memory, Settings, User
+│   ├── services/           # Klien API, Artifacts, IndexedDB, Knowledge, Memory, Tools
+│   ├── store/              # Store Settings, User, Persona, Knowledge, Notes & Tasks
 │   └── styles/             # Tailwind, tema Default/Dark/Light, dan animasi
 └── tests/                  # Unit test otomatis (node:test)
 ```
@@ -89,9 +89,11 @@ Variabel penting di `server/.env`:
 | --- | --- | --- |
 | `HOST` | `127.0.0.1` | Alamat bind backend proxy (aman untuk lokal) |
 | `PORT` | `3001` | Port backend proxy |
-| `ALLOWED_ORIGIN` | `http://localhost:5173` | Origin frontend yang diizinkan CORS |
+| `CORS_ORIGIN` | `http://localhost:5173` | Origin frontend yang diizinkan CORS |
 | `AI_PROVIDER` | `mock` | Provider default bila belum disetel lewat UI |
+| `NEXUS_PROXY_TOKEN` | *(kosong)* | Token opsional autentikasi proxy (cocokkan di **User -> Account & Security**) |
 | `NEXUS_ENCRYPTION_KEY` | *(kosong)* | Kunci opsional untuk enkripsi AES-256-GCM API key |
+| `RATE_LIMIT_RPM` | `60` | Batas maksimum request per menit per IP untuk `/api/chat` & `/api/tools` |
 | `GEMINI_API_KEY` / `OPENAI_API_KEY` / dll. | *(kosong)* | API key provider (bisa juga diatur lewat UI **Settings -> AI Providers**) |
 
 ### 3. Jalankan Frontend & Backend Sekaligus
